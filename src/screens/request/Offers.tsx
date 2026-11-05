@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { Info, Sparkles, Star, BadgeCheck, RefreshCw } from 'lucide-react';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { HELPER_OFFERS } from '@/mocks/helperOffers';
@@ -44,10 +44,13 @@ export function Offers() {
         </div>
 
         <div className="flex justify-center mt-5">
-          <button className="h-11 px-[18px] rounded-full border border-line bg-panel text-brand text-sm font-bold flex items-center gap-2">
+          <Link
+            to="/request/no-helpers"
+            className="h-11 px-[18px] rounded-full border border-line bg-panel text-brand text-sm font-bold flex items-center gap-2"
+          >
             <RefreshCw className="w-4 h-4" />
             Ask for more offers
-          </button>
+          </Link>
         </div>
       </div>
     </div>

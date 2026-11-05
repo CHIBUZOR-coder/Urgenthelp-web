@@ -118,7 +118,7 @@ export function Onboarding() {
           {isLast ? 'Get started' : 'Next'}
         </button>
         {isLast && (
-          <button onClick={() => navigate('/phone')} className="btn btn-ghost w-full">
+          <button onClick={() => navigate('/welcome-back')} className="btn btn-ghost w-full">
             I already have an account
           </button>
         )}

@@ -28,21 +28,35 @@ npm run build       # production build
 
 ## What's built
 
-All screens are mocked (no auth, no API calls, no persistence beyond
-in-memory React context) but fully click-through:
+Every customer-app frame in the Figma file's "Customer app" section (C00
+through C30, plus the B1–B3 onboarding slides and the returning-user login)
+now has a matching screen. All of it is mocked (no auth, no API calls, no
+persistence beyond in-memory React context) but fully click-through:
 
-**Get started**
-Splash → Onboarding (3-slide concept C carousel) → Phone → Verify code →
-Your name → Your address
+**1 · Get started**
+Splash → Onboarding (B1–B3 carousel) → Phone → Verify code → Your name →
+Your address, or Onboarding → "I already have an account" → Welcome back
+(returning-user login) → Verify code.
 
-**Book a service** (`src/screens/request/`)
+**2 · Book a service** (`src/screens/request/`)
 Home (dashboard) → Job details → When & where → Fair price → Finding
 helpers → Offers → Helper profile → Review & pay → Booking confirmed →
-Tracking → Job in progress → Job done → Rate helper
+Tracking → Job in progress → Job done → Rate helper.
 
-Booking state (selected helper, date/time, job details) flows through
-`BookingRequestContext`; auth/profile fields (name, phone, address) flow
-through `AuthSetupContext`. Both are in-memory only — a refresh resets them.
+**3 · Your account** (`src/screens/account/`, via the bottom nav / sidebar)
+Bookings (upcoming/past) → Chat with helper → Wallet → Account → Notifications.
+
+**4 · Cash, and when things go wrong** (`src/screens/request/`)
+Pay with cash → Confirm cash paid, No helpers available, Payment didn't go
+through, Cancel booking, Report a problem, and Safety — reached from the
+natural spots in the flow above (e.g. "Pay cash instead" on Review & pay,
+"Report an issue" on Job in progress, the safety icon on Tracking / Job in
+progress, "Cancel booking" from Tracking / Bookings).
+
+Booking state (selected helper, date/time, job details, payment method)
+flows through `BookingRequestContext`; auth/profile fields (name, phone,
+address) flow through `AuthSetupContext`. Both are in-memory only — a
+refresh resets them.
 
 ## Responsive behavior
 
@@ -59,9 +73,19 @@ pulled from Figma:
 `Home` and the rest of the dashboard-style screens use `AppShell.tsx`
 instead — a left sidebar on desktop, a bottom pill nav on mobile.
 
+**Helper app** (`src/screens/helper/`, under `/helper/*`)
+Splash → Onboarding (B1–B3) → Phone → Verify code → Your services → Area
+and hours → Verify identity → Selfie → Payout account → Under review →
+Helper home → Job request → Counter-offer → Offer sent → You got the job /
+Not chosen this time → Navigate → Enter start code → Job in progress → Job
+done → Cash received → Earnings → Withdraw → Jobs → Messages → Chat →
+Profile. Reachable from the customer Account screen's "Become a helper"
+row; `HelperJobContext` (wrapping `/helper/*`) carries online status,
+services, area/hours, payout details, counter-offer amount and payment
+method.
+
 ## Known gaps
 
-- No helper-side ("Give Help") screens yet.
 - No admin panel in this prototype (the old Next.js app had one — see
   History).
 - No backend: pricing, matching, payments, and messaging are all static

@@ -75,7 +75,10 @@ export function BookingConfirmed() {
               <CalendarPlus className="w-4 h-4" />
               Add to calendar
             </button>
-            <button className="flex-1 h-11 rounded-full bg-panel-2 text-brand text-sm font-bold flex items-center justify-center gap-1.5">
+            <button
+              onClick={() => navigate('/chat/adaeze-okafor')}
+              className="flex-1 h-11 rounded-full bg-panel-2 text-brand text-sm font-bold flex items-center justify-center gap-1.5"
+            >
               <MessageCircle className="w-4 h-4" />
               Message
             </button>

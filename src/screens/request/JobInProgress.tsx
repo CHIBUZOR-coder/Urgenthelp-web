@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Check, Circle, MessageCircle, Flag } from 'lucide-react';
+import { X, Check, Circle, MessageCircle, Flag, ShieldCheck } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 
@@ -42,7 +42,13 @@ export function JobInProgress() {
           <X className="w-5 h-5" />
         </button>
         <span className="font-bold text-ink text-base">Job in progress</span>
-        <span className="w-11 h-11" />
+        <button
+          onClick={() => navigate('/request/safety')}
+          aria-label="Safety"
+          className="w-11 h-11 rounded-full bg-panel border border-line flex items-center justify-center text-ink"
+        >
+          <ShieldCheck className="w-5 h-5" />
+        </button>
       </header>
 
       <div className="px-5 md:px-8 pt-4 flex-1 flex flex-col">
@@ -60,6 +66,7 @@ export function JobInProgress() {
             <div className="text-ink-soft text-sm">Deep clean · 3-bedroom flat</div>
           </div>
           <button
+            onClick={() => navigate('/chat/adaeze-okafor')}
             aria-label="Message"
             className="w-11 h-11 rounded-full bg-panel-2 flex items-center justify-center text-ink shrink-0"
           >
@@ -84,7 +91,7 @@ export function JobInProgress() {
         </div>
 
         <div className="mt-auto pb-8 pt-8 flex flex-col items-center gap-2">
-          <button className="flex items-center gap-2 text-ink-soft font-semibold text-sm">
+          <button onClick={() => navigate('/request/report')} className="flex items-center gap-2 text-ink-soft font-semibold text-sm">
             <Flag className="w-4 h-4" />
             Report an issue
           </button>

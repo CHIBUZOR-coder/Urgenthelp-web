@@ -25,6 +25,7 @@ h1, h2, h3, .font-display { font-family: 'Outfit', system-ui, sans-serif; }
 .btn { @apply inline-flex items-center justify-center gap-2 rounded-pill font-bold text-[16px] px-6 h-14 transition active:scale-[0.98]; }
 .btn-primary { @apply bg-brand text-white shadow-[0_10px_24px_-8px_rgba(30,75,184,0.45)]; }
 .btn-ghost { @apply bg-transparent text-brand border border-line; }
+.btn-danger { @apply bg-danger text-white shadow-[0_10px_24px_-8px_rgba(220,38,38,0.45)]; }
 
 /* Force Swiper to size itself from plain CSS content flow instead of its
    own JS height measurement — the JS-measured height was unreliable inside

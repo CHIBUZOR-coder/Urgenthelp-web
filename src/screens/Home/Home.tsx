@@ -42,6 +42,7 @@ export function Home() {
             </button>
           </div>
           <button
+            onClick={() => navigate('/notifications')}
             aria-label="Notifications"
             className="w-11 h-11 rounded-full bg-panel border border-line flex items-center justify-center text-ink shrink-0"
           >
@@ -63,7 +64,7 @@ export function Home() {
           />
         </form>
 
-        <div className="mt-6 bg-brand rounded-card-lg p-5">
+        <button onClick={() => navigate('/request/tracking')} className="mt-6 bg-brand rounded-card-lg p-5 text-left w-full">
           <div className="flex items-center justify-between">
             <span className="text-white/80 text-sm">Your next booking</span>
             <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 text-xs font-medium px-2 h-6 rounded-full">
@@ -88,7 +89,7 @@ export function Home() {
               <ArrowRight className="w-4 h-4 text-brand" />
             </div>
           </div>
-        </div>
+        </button>
 
         <div className="flex items-center justify-between mt-8">
           <h2 className="font-display font-semibold text-lg text-ink">Services</h2>
@@ -139,7 +140,9 @@ export function Home() {
             <div className="font-semibold text-ink text-base truncate">Kemi Balogun</div>
             <div className="text-ink-soft text-sm">Laundry · last booked 12 Sep</div>
           </div>
-          <button className="h-11 px-[18px] rounded-full bg-panel-2 text-ink text-sm font-bold shrink-0">Book</button>
+          <button onClick={() => navigate('/request/job-details')} className="h-11 px-[18px] rounded-full bg-panel-2 text-ink text-sm font-bold shrink-0">
+            Book
+          </button>
         </div>
       </div>
     </AppShell>

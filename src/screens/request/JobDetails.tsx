@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
-import { Minus, Plus, Check, Camera } from 'lucide-react';
+import { Minus, Plus, Check } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { PhotoAddTile } from '@/components/PhotoAddTile';
 import { useBookingRequest, type CleanType } from '@/context/BookingRequestContext';
 
 const CLEAN_TYPES: { id: CleanType; name: string; desc: string }[] = [
@@ -33,7 +34,7 @@ function StepHeader() {
 
 export function JobDetails() {
   const navigate = useNavigate();
-  const { cleanType, bedrooms, bathrooms, extras, photoCount, setJobDetails } = useBookingRequest();
+  const { cleanType, bedrooms, bathrooms, extras, photos, setJobDetails } = useBookingRequest();
 
   function toggleExtra(e: string) {
     setJobDetails({ extras: extras.includes(e) ? extras.filter((x) => x !== e) : [...extras, e] });
@@ -142,20 +143,8 @@ export function JobDetails() {
           <h2 className="font-display font-semibold text-lg text-ink">Photos</h2>
           <span className="text-xs text-ink-soft">Optional</span>
         </div>
-        <div className="flex gap-2 mt-3">
-          {photoCount > 0 && (
-            <div className="w-20 h-20 rounded-2xl bg-panel-2 overflow-hidden">
-              <img src="/figma/onboarding-2-kitchen.png" alt="" className="w-full h-full object-cover" />
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setJobDetails({ photoCount: photoCount + 1 })}
-            className="w-20 h-20 rounded-2xl border border-dashed border-line bg-panel flex flex-col items-center justify-center gap-1 text-brand"
-          >
-            <Camera className="w-[22px] h-[22px]" />
-            <span className="text-xs font-semibold">Add</span>
-          </button>
+        <div className="flex gap-2 mt-3 flex-wrap">
+          <PhotoAddTile photos={photos} onAdd={(url) => setJobDetails({ photos: [...photos, url] })} />
         </div>
         <p className="text-xs text-ink-soft mt-2.5">Photos help helpers make accurate offers.</p>
 

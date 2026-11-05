@@ -9,7 +9,15 @@ import type { ReactNode } from 'react';
 // scrolling independently on the right at a readable column width. This is
 // the one deliberate net-new desktop pattern reused across all of them for
 // consistency.
-export function FlowScreenShell({ children }: { children: ReactNode }) {
+export function FlowScreenShell({
+  children,
+  title = 'Trusted help, right when you need it',
+  subtitle = 'Verified cleaners, plumbers and electricians — booked in minutes, paid safely.',
+}: {
+  children: ReactNode;
+  title?: string;
+  subtitle?: string;
+}) {
   return (
     <div className="min-h-screen bg-surface lg:flex lg:h-screen">
       <div className="hidden lg:flex lg:w-[38%] xl:w-[34%] lg:shrink-0 lg:flex-col lg:justify-between bg-brand relative overflow-hidden p-10 xl:p-14">
@@ -19,11 +27,9 @@ export function FlowScreenShell({ children }: { children: ReactNode }) {
         </div>
         <div className="relative z-10">
           <h2 className="font-display font-semibold text-[32px] xl:text-[40px] leading-[1.1] tracking-[-0.02em] text-white max-w-sm">
-            Trusted help, right when you need it
+            {title}
           </h2>
-          <p className="text-white/80 text-base mt-3 max-w-xs">
-            Verified cleaners, plumbers and electricians — booked in minutes, paid safely.
-          </p>
+          <p className="text-white/80 text-base mt-3 max-w-xs">{subtitle}</p>
         </div>
         <span className="absolute -right-28 -bottom-28 w-[420px] h-[420px] rounded-full border border-white/10" />
         <span className="absolute -right-10 -bottom-10 w-[260px] h-[260px] rounded-full border border-white/10" />

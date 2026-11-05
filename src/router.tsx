@@ -1,11 +1,18 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { Splash } from './screens/Splash/Splash';
+import { ChooseRole } from './screens/ChooseRole/ChooseRole';
 import { Onboarding } from './screens/Onboarding/Onboarding';
 import { Phone } from './screens/auth/Phone';
 import { VerifyCode } from './screens/auth/VerifyCode';
 import { YourName } from './screens/auth/YourName';
 import { YourAddress } from './screens/auth/YourAddress';
+import { ReturningUser } from './screens/auth/ReturningUser';
 import { Home } from './screens/Home/Home';
+import { Bookings } from './screens/account/Bookings';
+import { Wallet } from './screens/account/Wallet';
+import { Account } from './screens/account/Account';
+import { Notifications } from './screens/account/Notifications';
+import { Chat } from './screens/account/Chat';
 import { RequestWizardLayout } from './screens/request/RequestWizardLayout';
 import { JobDetails } from './screens/request/JobDetails';
 import { WhenAndWhere } from './screens/request/WhenAndWhere';
@@ -19,16 +26,58 @@ import { Tracking } from './screens/request/Tracking';
 import { JobInProgress } from './screens/request/JobInProgress';
 import { JobDone } from './screens/request/JobDone';
 import { RateHelper } from './screens/request/RateHelper';
+import { PayWithCash } from './screens/request/PayWithCash';
+import { ConfirmCashPaid } from './screens/request/ConfirmCashPaid';
+import { NoHelpersAvailable } from './screens/request/NoHelpersAvailable';
+import { PaymentFailed } from './screens/request/PaymentFailed';
+import { CancelBooking } from './screens/request/CancelBooking';
+import { ReportProblem } from './screens/request/ReportProblem';
+import { Safety } from './screens/request/Safety';
+import { HelperLayout } from './screens/helper/HelperLayout';
+import { HelperSplash } from './screens/helper/HelperSplash';
+import { HelperOnboarding } from './screens/helper/HelperOnboarding';
+import { HelperPhone } from './screens/helper/HelperPhone';
+import { HelperVerifyCode } from './screens/helper/HelperVerifyCode';
+import { HelperServices } from './screens/helper/HelperServices';
+import { HelperAreaHours } from './screens/helper/HelperAreaHours';
+import { HelperVerifyIdentity } from './screens/helper/HelperVerifyIdentity';
+import { HelperSelfie } from './screens/helper/HelperSelfie';
+import { HelperPayout } from './screens/helper/HelperPayout';
+import { HelperUnderReview } from './screens/helper/HelperUnderReview';
+import { HelperHome } from './screens/helper/HelperHome';
+import { HelperJobRequest } from './screens/helper/HelperJobRequest';
+import { HelperCounterOffer } from './screens/helper/HelperCounterOffer';
+import { HelperOfferSent } from './screens/helper/HelperOfferSent';
+import { HelperJobWon } from './screens/helper/HelperJobWon';
+import { HelperNotChosen } from './screens/helper/HelperNotChosen';
+import { HelperNavigate } from './screens/helper/HelperNavigate';
+import { HelperStartCode } from './screens/helper/HelperStartCode';
+import { HelperJobInProgress } from './screens/helper/HelperJobInProgress';
+import { HelperJobDone } from './screens/helper/HelperJobDone';
+import { HelperCashReceived } from './screens/helper/HelperCashReceived';
+import { HelperEarnings } from './screens/helper/HelperEarnings';
+import { HelperWithdraw } from './screens/helper/HelperWithdraw';
+import { HelperJobs } from './screens/helper/HelperJobs';
+import { HelperMessages } from './screens/helper/HelperMessages';
+import { HelperChat } from './screens/helper/HelperChat';
+import { HelperProfilePage } from './screens/helper/HelperProfilePage';
 
 export const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/splash" replace /> },
   { path: '/splash', element: <Splash /> },
+  { path: '/choose-role', element: <ChooseRole /> },
   { path: '/onboarding', element: <Onboarding /> },
   { path: '/phone', element: <Phone /> },
   { path: '/verify', element: <VerifyCode /> },
   { path: '/name', element: <YourName /> },
   { path: '/address', element: <YourAddress /> },
+  { path: '/welcome-back', element: <ReturningUser /> },
   { path: '/home', element: <Home /> },
+  { path: '/bookings', element: <Bookings /> },
+  { path: '/wallet', element: <Wallet /> },
+  { path: '/account', element: <Account /> },
+  { path: '/notifications', element: <Notifications /> },
+  { path: '/chat/:helperId', element: <Chat /> },
   {
     path: '/request',
     element: <RequestWizardLayout />,
@@ -40,11 +89,51 @@ export const router = createBrowserRouter([
       { path: 'offers', element: <Offers /> },
       { path: 'helper/:helperId', element: <HelperProfile /> },
       { path: 'review', element: <ReviewAndPay /> },
+      { path: 'pay-cash', element: <PayWithCash /> },
       { path: 'confirmed', element: <BookingConfirmed /> },
       { path: 'tracking', element: <Tracking /> },
       { path: 'in-progress', element: <JobInProgress /> },
       { path: 'job-done', element: <JobDone /> },
+      { path: 'confirm-cash', element: <ConfirmCashPaid /> },
       { path: 'rate', element: <RateHelper /> },
+      { path: 'no-helpers', element: <NoHelpersAvailable /> },
+      { path: 'payment-failed', element: <PaymentFailed /> },
+      { path: 'cancel', element: <CancelBooking /> },
+      { path: 'report', element: <ReportProblem /> },
+      { path: 'safety', element: <Safety /> },
+    ],
+  },
+  {
+    path: '/helper',
+    element: <HelperLayout />,
+    children: [
+      { path: 'splash', element: <HelperSplash /> },
+      { path: 'onboarding', element: <HelperOnboarding /> },
+      { path: 'phone', element: <HelperPhone /> },
+      { path: 'verify', element: <HelperVerifyCode /> },
+      { path: 'services', element: <HelperServices /> },
+      { path: 'area-hours', element: <HelperAreaHours /> },
+      { path: 'verify-identity', element: <HelperVerifyIdentity /> },
+      { path: 'selfie', element: <HelperSelfie /> },
+      { path: 'payout', element: <HelperPayout /> },
+      { path: 'under-review', element: <HelperUnderReview /> },
+      { path: 'home', element: <HelperHome /> },
+      { path: 'job-request', element: <HelperJobRequest /> },
+      { path: 'counter-offer', element: <HelperCounterOffer /> },
+      { path: 'offer-sent', element: <HelperOfferSent /> },
+      { path: 'job-won', element: <HelperJobWon /> },
+      { path: 'not-chosen', element: <HelperNotChosen /> },
+      { path: 'navigate', element: <HelperNavigate /> },
+      { path: 'start-code', element: <HelperStartCode /> },
+      { path: 'job-in-progress', element: <HelperJobInProgress /> },
+      { path: 'job-done', element: <HelperJobDone /> },
+      { path: 'cash-received', element: <HelperCashReceived /> },
+      { path: 'earnings', element: <HelperEarnings /> },
+      { path: 'withdraw', element: <HelperWithdraw /> },
+      { path: 'jobs', element: <HelperJobs /> },
+      { path: 'messages', element: <HelperMessages /> },
+      { path: 'chat/:conversationId', element: <HelperChat /> },
+      { path: 'profile', element: <HelperProfilePage /> },
     ],
   },
   { path: '*', element: <NotFound /> },

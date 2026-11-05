@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Phone, MessageCircle, ShieldCheck } from 'lucide-react';
+import { ChevronLeft, Phone, MessageCircle, ShieldCheck, Siren } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 
@@ -72,6 +72,7 @@ export function Tracking() {
             <div className="text-ink-soft text-sm mt-0.5">Arriving in about 6 minutes</div>
           </div>
           <button
+            onClick={() => navigate('/chat/adaeze-okafor')}
             aria-label="Message"
             className="w-11 h-11 rounded-full bg-panel-2 flex items-center justify-center text-ink shrink-0"
           >
@@ -99,10 +100,19 @@ export function Tracking() {
           <p className="text-ink-soft text-sm">We'll move you to the job screen automatically once she arrives.</p>
         </div>
 
-        <div className="mt-auto pt-8">
+        <div className="mt-auto pt-8 flex flex-col gap-3">
           <button onClick={() => navigate('/request/in-progress')} className="btn btn-ghost w-full">
             Skip ahead
           </button>
+          <div className="flex items-center justify-center gap-5">
+            <button onClick={() => navigate('/request/safety')} className="flex items-center gap-1.5 text-ink-soft font-semibold text-sm">
+              <Siren className="w-4 h-4" />
+              Safety
+            </button>
+            <button onClick={() => navigate('/request/cancel')} className="text-danger font-semibold text-sm">
+              Cancel booking
+            </button>
+          </div>
         </div>
       </div>
     </FlowScreenShell>

@@ -6,7 +6,7 @@ export function Splash() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const t = setTimeout(() => navigate('/onboarding'), 1800);
+    const t = setTimeout(() => navigate('/choose-role'), 1800);
     return () => clearTimeout(t);
   }, [navigate]);
 

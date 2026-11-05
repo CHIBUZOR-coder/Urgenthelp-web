@@ -23,7 +23,7 @@ function StepHeader() {
 
 export function ReviewAndPay() {
   const navigate = useNavigate();
-  const { selectedHelper, selectedDate, selectedTime } = useBookingRequest();
+  const { selectedHelper, selectedDate, selectedTime, setPaymentMethod } = useBookingRequest();
   const [method, setMethod] = useState<'card' | 'wallet'>('card');
   const [paying, setPaying] = useState(false);
 
@@ -34,6 +34,7 @@ export function ReviewAndPay() {
 
   function pay() {
     setPaying(true);
+    setPaymentMethod(method);
     setTimeout(() => navigate('/request/confirmed'), 900);
   }
 
@@ -92,7 +93,11 @@ export function ReviewAndPay() {
             </span>
           </button>
 
-          <button type="button" className="flex items-center gap-2 text-brand font-semibold text-sm self-start">
+          <button
+            type="button"
+            onClick={() => navigate('/request/pay-cash')}
+            className="flex items-center gap-2 text-brand font-semibold text-sm self-start"
+          >
             <Banknote className="w-[18px] h-[18px]" />
             Pay cash instead
           </button>
@@ -124,10 +129,13 @@ export function ReviewAndPay() {
           </div>
         </div>
 
-        <div className="mt-auto pb-8 pt-8">
+        <div className="mt-auto pb-8 pt-8 flex flex-col items-center gap-3">
           <button onClick={pay} disabled={paying} className="btn btn-primary w-full disabled:opacity-60 gap-2">
             <Lock className="w-[18px] h-[18px]" />
             {paying ? 'Processing…' : `Pay ₦${total.toLocaleString()}`}
+          </button>
+          <button type="button" onClick={() => navigate('/request/payment-failed')} className="text-ink-soft font-semibold text-sm">
+            Trouble paying?
           </button>
         </div>
       </div>
