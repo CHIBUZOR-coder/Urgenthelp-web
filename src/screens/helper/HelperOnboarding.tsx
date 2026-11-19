@@ -110,11 +110,9 @@ export function HelperOnboarding() {
         <button onClick={next} className="btn btn-primary w-full">
           {isLast ? 'Start earning' : 'Next'}
         </button>
-        {isLast && (
-          <button onClick={() => navigate('/helper/phone')} className="btn btn-ghost w-full">
-            I already applied
-          </button>
-        )}
+        <button onClick={() => navigate('/helper/phone')} className="btn btn-ghost w-full">
+          I already applied
+        </button>
       </div>
     </FlowScreenShell>
   );

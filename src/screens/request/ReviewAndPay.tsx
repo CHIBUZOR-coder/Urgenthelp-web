@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CreditCard, Wallet, Banknote, ShieldCheck, Lock } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 
 function StepHeader() {
@@ -131,7 +132,7 @@ export function ReviewAndPay() {
 
         <div className="mt-auto pb-8 pt-8 flex flex-col items-center gap-3">
           <button onClick={pay} disabled={paying} className="btn btn-primary w-full disabled:opacity-60 gap-2">
-            <Lock className="w-[18px] h-[18px]" />
+            {paying ? <Spinner className="w-[18px] h-[18px]" /> : <Lock className="w-[18px] h-[18px]" />}
             {paying ? 'Processing…' : `Pay ₦${total.toLocaleString()}`}
           </button>
           <button type="button" onClick={() => navigate('/request/payment-failed')} className="text-ink-soft font-semibold text-sm">

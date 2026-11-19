@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { PhotoAddTile } from '@/components/PhotoAddTile';
+import { Spinner } from '@/components/Spinner';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { CURRENT_JOB } from '@/mocks/helperJobs';
 
@@ -46,7 +47,13 @@ export function HelperJobDone() {
 
         <div className="mt-auto pb-8 pt-8">
           <button onClick={submit} disabled={submitting} className="btn btn-primary w-full disabled:opacity-60">
-            {submitting ? 'Submitting…' : 'Submit and notify customer'}
+            {submitting ? (
+              <>
+                <Spinner className="w-4 h-4" /> Submitting…
+              </>
+            ) : (
+              'Submit and notify customer'
+            )}
           </button>
         </div>
       </div>

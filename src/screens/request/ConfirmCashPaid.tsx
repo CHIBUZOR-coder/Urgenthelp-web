@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Banknote } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 
 export function ConfirmCashPaid() {
@@ -37,7 +38,13 @@ export function ConfirmCashPaid() {
 
         <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
           <button onClick={() => confirm(true)} disabled={submitting} className="btn btn-primary w-full disabled:opacity-60">
-            {submitting ? 'Confirming…' : 'Yes, I paid in cash'}
+            {submitting ? (
+              <>
+                <Spinner className="w-4 h-4" /> Confirming…
+              </>
+            ) : (
+              'Yes, I paid in cash'
+            )}
           </button>
           <button onClick={() => confirm(false)} className="btn btn-ghost w-full">
             No, something's wrong

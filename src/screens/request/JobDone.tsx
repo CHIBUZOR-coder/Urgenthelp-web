@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Flag, Lock, Banknote } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 
 const PHOTOS = [
@@ -68,7 +69,15 @@ export function JobDone() {
 
         <div className="mt-auto pb-8 pt-8 flex flex-col items-center gap-3">
           <button onClick={release} disabled={releasing} className="btn btn-primary w-full disabled:opacity-60">
-            {releasing ? 'Releasing…' : isCash ? `I've paid ₦${total.toLocaleString()} in cash` : `Release ₦${total.toLocaleString()}`}
+            {releasing ? (
+              <>
+                <Spinner className="w-4 h-4" /> Releasing…
+              </>
+            ) : isCash ? (
+              `I've paid ₦${total.toLocaleString()} in cash`
+            ) : (
+              `Release ₦${total.toLocaleString()}`
+            )}
           </button>
           <button onClick={() => navigate('/request/report')} className="flex items-center gap-2 text-ink-soft font-semibold text-sm">
             <Flag className="w-4 h-4" />

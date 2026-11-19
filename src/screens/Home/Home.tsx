@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MapPin, ChevronRight, Bell, Search, Calendar, ArrowRight, Sparkles, Shirt, Wrench, Zap, Fuel, MoreHorizontal } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
+import { Skeleton } from '@/components/Skeleton';
 import { useAuthSetup } from '@/context/AuthSetupContext';
+import { useAuth } from '@/context/AuthContext';
 
 const SERVICES = [
   { icon: Sparkles, label: 'Cleaning', caption: 'From ₦12k', active: true },
@@ -15,15 +17,57 @@ const SERVICES = [
 
 export function Home() {
   const { firstName } = useAuthSetup();
+  const { fullName } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const displayFirstName = firstName || fullName?.split(' ')[0] || '';
   const visibleServices = SERVICES.filter((s) => s.label.toLowerCase().includes(query.trim().toLowerCase()));
+
+  useEffect(() => {
+    // TODO: replace with the real data fetch once Home pulls from the API instead of mocks.
+    const t = setTimeout(() => setLoading(false), 600);
+    return () => clearTimeout(t);
+  }, []);
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
     navigate('/request/job-details');
+  }
+
+  if (loading) {
+    return (
+      <AppShell>
+        <div className="px-5 md:px-8 pt-4 pb-6 max-w-5xl">
+          <div className="flex items-center gap-3">
+            <Skeleton className="w-11 h-11 rounded-full shrink-0" />
+            <div className="flex-1 min-w-0 flex flex-col gap-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-4 w-28" />
+            </div>
+            <Skeleton className="w-11 h-11 rounded-full shrink-0" />
+          </div>
+
+          <Skeleton className="mt-6 h-14 w-full rounded-pill" />
+
+          <Skeleton className="mt-6 h-[172px] w-full rounded-card-lg" />
+
+          <div className="flex items-center justify-between mt-8">
+            <Skeleton className="h-6 w-24" />
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3 mt-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-[104px] w-full rounded-card" />
+            ))}
+          </div>
+
+          <Skeleton className="mt-8 h-6 w-28" />
+          <Skeleton className="mt-3 h-[88px] w-full max-w-md rounded-card-lg" />
+        </div>
+      </AppShell>
+    );
   }
 
   return (
@@ -33,7 +77,7 @@ export function Home() {
           <img src="/figma/user-tolu.png" alt="" className="w-11 h-11 rounded-full object-cover shrink-0" />
           <div className="flex-1 min-w-0">
             <h1 className="font-display font-semibold text-lg text-ink truncate">
-              {greeting}, {firstName || 'Tolu'}
+              {displayFirstName ? `${greeting}, ${displayFirstName}` : greeting}
             </h1>
             <button className="flex items-center gap-1 text-ink-soft text-sm mt-0.5">
               <MapPin className="w-3.5 h-3.5" />

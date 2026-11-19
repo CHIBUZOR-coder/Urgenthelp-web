@@ -117,11 +117,9 @@ export function Onboarding() {
         <button onClick={next} className="btn btn-primary w-full">
           {isLast ? 'Get started' : 'Next'}
         </button>
-        {isLast && (
-          <button onClick={() => navigate('/welcome-back')} className="btn btn-ghost w-full">
-            I already have an account
-          </button>
-        )}
+        <button onClick={() => navigate('/welcome-back')} className="btn btn-ghost w-full">
+          I already have an account
+        </button>
       </div>
     </FlowScreenShell>
   );

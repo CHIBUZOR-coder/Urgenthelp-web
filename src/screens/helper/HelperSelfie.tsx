@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
+import { Spinner } from '@/components/Spinner';
 
 export function HelperSelfie() {
   const navigate = useNavigate();
@@ -54,7 +55,13 @@ export function HelperSelfie() {
             disabled={capturing}
             className="btn btn-primary w-full !bg-white !text-brand disabled:opacity-80"
           >
-            {capturing ? 'Checking…' : 'Take photo'}
+            {capturing ? (
+              <>
+                <Spinner className="w-4 h-4" /> Checking…
+              </>
+            ) : (
+              'Take photo'
+            )}
           </button>
           <button onClick={() => libraryInput.current?.click()} disabled={capturing} className="text-white/80 font-semibold text-sm disabled:opacity-60">
             Choose from device instead

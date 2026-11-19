@@ -1,9 +1,11 @@
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, Briefcase, ArrowRight } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { useAuthSetup } from '@/context/AuthSetupContext';
 
 const ROLES = [
   {
+    role: 'customer' as const,
     icon: Sparkles,
     title: 'I need help',
     desc: 'Book trusted cleaners, plumbers and electricians near you.',
@@ -12,6 +14,7 @@ const ROLES = [
     demoLabel: 'Demo customer account',
   },
   {
+    role: 'helper' as const,
     icon: Briefcase,
     title: 'I want to earn',
     desc: 'Pick up jobs near you and get paid fast, on your schedule.',
@@ -23,6 +26,7 @@ const ROLES = [
 
 export function ChooseRole() {
   const navigate = useNavigate();
+  const { setRole } = useAuthSetup();
 
   return (
     <FlowScreenShell title="One app, two ways in" subtitle="Get help when you need it, or earn money giving it.">
@@ -40,7 +44,10 @@ export function ChooseRole() {
             <button
               key={r.title}
               type="button"
-              onClick={() => navigate(r.to)}
+              onClick={() => {
+                setRole(r.role);
+                navigate(r.to);
+              }}
               className="flex items-center gap-4 p-4 rounded-card-lg border border-line bg-panel text-left"
             >
               <span className="w-12 h-12 rounded-full bg-[#EDF2FC] flex items-center justify-center shrink-0">

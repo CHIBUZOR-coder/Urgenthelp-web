@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { PhotoAddTile } from '@/components/PhotoAddTile';
+import { Spinner } from '@/components/Spinner';
 
 const REASONS = [
   "Helper didn't show up",
@@ -77,7 +78,13 @@ export function ReportProblem() {
 
         <div className="mt-auto pb-8 pt-8">
           <button onClick={submit} disabled={submitting} className="btn btn-primary w-full disabled:opacity-60">
-            {submitting ? 'Submitting…' : 'Submit report'}
+            {submitting ? (
+              <>
+                <Spinner className="w-4 h-4" /> Submitting…
+              </>
+            ) : (
+              'Submit report'
+            )}
           </button>
         </div>
       </div>

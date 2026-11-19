@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Key screen — /verify (OTP)</title>
+<style>
+/*
+  Governing spine sections:
+  - DESIGN.md: Colors, Typography, Shapes, Elevation & Depth, Components (header-nav-button, step-dots, otp-digit-box, notice-banner, button-primary, button-secondary-pill)
+  - EXPERIENCE.md: Component Patterns (Header nav, Step dots, OTP digit group, Resend/WhatsApp actions, Notice banner), State Patterns (Entering digits / Verify fails rows)
+  Two states shown side by side: "at rest, mid-entry" (left) and "verify failed" (right).
+  No JS, no network fonts — system-ui stack stands in for Outfit / Plus Jakarta Sans per DESIGN.md typography tokens.
+*/
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #e9eaec;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  padding: 40px;
+  display: flex;
+  gap: 48px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.caption {
+  font-size: 13px;
+  color: #5B616E;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.col { display: flex; flex-direction: column; }
+.frame {
+  width: 390px;
+  min-height: 760px;
+  background: #F5F6F8;
+  border-radius: 40px;
+  border: 10px solid #16181D;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 60px -12px rgba(22,24,29,.25);
+}
+.screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 20px 4px;
+}
+.nav-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid #E7E9ED;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: #16181D;
+}
+.step-dots { display: flex; gap: 6px; }
+.dot { height: 6px; border-radius: 999px; background: #ECEEF1; }
+.dot.active { width: 24px; background: #1E4BB8; }
+.dot.inactive { width: 12px; }
+.body { padding: 10px 20px 24px; flex: 1; display: flex; flex-direction: column; }
+h1 {
+  font-size: 28px;
+  line-height: 32px;
+  letter-spacing: -0.0286em;
+  font-weight: 600;
+  color: #16181D;
+}
+.phone-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+  font-size: 16px;
+}
+.phone-line .soft { color: #5B616E; }
+.phone-line .change { color: #1E4BB8; font-weight: 600; }
+.notice {
+  margin-top: 16px;
+  background: #EDF2FC;
+  border-radius: 20px;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: #16181D;
+  line-height: 1.4;
+}
+.digits { display: flex; gap: 8px; margin-top: 24px; }
+.digit {
+  flex: 1;
+  height: 56px;
+  border-radius: 20px;
+  background: #FFFFFF;
+  border: 1px solid #E7E9ED;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 600;
+  color: #16181D;
+}
+.digit.active { border: 2px solid #1E4BB8; }
+.digit.error { border: 1px solid #E7E9ED; color: #9AA0AC; }
+.error-text {
+  margin-top: 16px;
+  font-size: 14px;
+  color: #DC2626;
+}
+.secondary { margin-top: 24px; }
+.resend-text { font-size: 14px; color: #5B616E; }
+.resend-link { font-size: 14px; color: #1E4BB8; font-weight: 600; margin-top: 4px; display: inline-block; }
+.wa-pill {
+  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  height: 44px;
+  border-radius: 999px;
+  background: #ECEEF1;
+  color: #16181D;
+  font-size: 14px;
+  font-weight: 700;
+}
+.cta-area { margin-top: auto; padding-top: 32px; }
+.btn-primary {
+  width: 100%;
+  height: 56px;
+  border-radius: 999px;
+  background: #1E4BB8;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 24px -8px rgba(30,75,184,0.45);
+}
+.btn-primary.disabled { opacity: 0.4; box-shadow: none; }
+.annot {
+  max-width: 390px;
+  margin-top: 16px;
+  font-size: 12px;
+  color: #5B616E;
+  line-height: 1.5;
+}
+.annot b { color: #16181D; }
+</style>
+</head>
+<body>
+
+<div class="col">
+  <div class="caption">/verify — at rest, mid-entry (step 2 of 3, notice banner present)</div>
+  <div class="frame">
+    <div class="screen">
+      <header>
+        <div class="nav-btn">&#8592;</div>
+        <div class="step-dots">
+          <span class="dot active"></span>
+          <span class="dot active"></span>
+          <span class="dot inactive"></span>
+        </div>
+      </header>
+      <div class="body">
+        <h1>Enter the 6-digit code</h1>
+        <div class="phone-line">
+          <span class="soft">Sent to +234•••••33</span>
+          <span class="change">Change</span>
+        </div>
+        <div class="notice">This phone number already has an account. We sent a code to log you in instead.</div>
+        <div class="digits">
+          <div class="digit">4</div>
+          <div class="digit">8</div>
+          <div class="digit active">2</div>
+          <div class="digit"></div>
+          <div class="digit"></div>
+          <div class="digit"></div>
+        </div>
+        <div class="secondary">
+          <div class="resend-text">Didn't get it? Resend in 0:35</div>
+          <div class="wa-pill">&#128172; Send code by WhatsApp instead</div>
+        </div>
+        <div class="cta-area">
+          <div class="btn-primary disabled">Verify</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    No forward chevron in the header — replaced by <b>step dots</b> (position 2 of 3: phone → verify → name/address). Active digit box shows the 2px brand-blue border. Verify stays disabled and dim until all 6 digits are filled, at which point it auto-submits per <b>EXPERIENCE.md → State Patterns → "All 6 digits filled."</b>
+  </div>
+</div>
+
+<div class="col">
+  <div class="caption">/verify — verify failed (code rejected, cleared, refocused)</div>
+  <div class="frame">
+    <div class="screen">
+      <header>
+        <div class="nav-btn">&#8592;</div>
+        <div class="step-dots">
+          <span class="dot active"></span>
+          <span class="dot active"></span>
+          <span class="dot inactive"></span>
+        </div>
+      </header>
+      <div class="body">
+        <h1>Enter the 6-digit code</h1>
+        <div class="phone-line">
+          <span class="soft">Sent to +234•••••33</span>
+          <span class="change">Change</span>
+        </div>
+        <div class="digits">
+          <div class="digit active"></div>
+          <div class="digit error"></div>
+          <div class="digit error"></div>
+          <div class="digit error"></div>
+          <div class="digit error"></div>
+          <div class="digit error"></div>
+        </div>
+        <div class="error-text">Could not verify code. Please try again.</div>
+        <div class="secondary">
+          <div class="resend-text">Didn't get it? Resend in 0:12</div>
+          <div class="wa-pill">&#128172; Send code by WhatsApp instead</div>
+        </div>
+        <div class="cta-area">
+          <div class="btn-primary disabled">Verify</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="annot">
+    All six boxes clear and focus returns to box 1 (brand-blue border on box 1, idle on the rest). Error text is text-only, <b>{colors.danger}</b>, no background fill or icon, per <b>DESIGN.md → Colors</b> and <b>Do's and Don'ts</b>. This region is <b>aria-live="polite"</b> per <b>EXPERIENCE.md → Accessibility Floor</b> so it's announced without the user needing to navigate to it.
+  </div>
+</div>
+
+</body>
+</html>

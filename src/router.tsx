@@ -7,10 +7,13 @@ import { VerifyCode } from './screens/auth/VerifyCode';
 import { YourName } from './screens/auth/YourName';
 import { YourAddress } from './screens/auth/YourAddress';
 import { ReturningUser } from './screens/auth/ReturningUser';
+import { ForgotPassword } from './screens/auth/ForgotPassword';
 import { Home } from './screens/Home/Home';
 import { Bookings } from './screens/account/Bookings';
 import { Wallet } from './screens/account/Wallet';
 import { Account } from './screens/account/Account';
+import { PersonalInfo } from './screens/account/PersonalInfo';
+import { VerifyEmail } from './screens/account/VerifyEmail';
 import { Notifications } from './screens/account/Notifications';
 import { Chat } from './screens/account/Chat';
 import { RequestWizardLayout } from './screens/request/RequestWizardLayout';
@@ -37,6 +40,7 @@ import { HelperLayout } from './screens/helper/HelperLayout';
 import { HelperSplash } from './screens/helper/HelperSplash';
 import { HelperOnboarding } from './screens/helper/HelperOnboarding';
 import { HelperPhone } from './screens/helper/HelperPhone';
+import { HelperName } from './screens/helper/HelperName';
 import { HelperVerifyCode } from './screens/helper/HelperVerifyCode';
 import { HelperServices } from './screens/helper/HelperServices';
 import { HelperAreaHours } from './screens/helper/HelperAreaHours';
@@ -61,6 +65,7 @@ import { HelperJobs } from './screens/helper/HelperJobs';
 import { HelperMessages } from './screens/helper/HelperMessages';
 import { HelperChat } from './screens/helper/HelperChat';
 import { HelperProfilePage } from './screens/helper/HelperProfilePage';
+import { HelperPersonalInfo } from './screens/helper/HelperPersonalInfo';
 
 export const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/splash" replace /> },
@@ -72,10 +77,13 @@ export const router = createBrowserRouter([
   { path: '/name', element: <YourName /> },
   { path: '/address', element: <YourAddress /> },
   { path: '/welcome-back', element: <ReturningUser /> },
+  { path: '/forgot-password', element: <ForgotPassword /> },
   { path: '/home', element: <Home /> },
   { path: '/bookings', element: <Bookings /> },
   { path: '/wallet', element: <Wallet /> },
   { path: '/account', element: <Account /> },
+  { path: '/personal-info', element: <PersonalInfo /> },
+  { path: '/verify-email', element: <VerifyEmail /> },
   { path: '/notifications', element: <Notifications /> },
   { path: '/chat/:helperId', element: <Chat /> },
   {
@@ -110,6 +118,7 @@ export const router = createBrowserRouter([
       { path: 'splash', element: <HelperSplash /> },
       { path: 'onboarding', element: <HelperOnboarding /> },
       { path: 'phone', element: <HelperPhone /> },
+      { path: 'name', element: <HelperName /> },
       { path: 'verify', element: <HelperVerifyCode /> },
       { path: 'services', element: <HelperServices /> },
       { path: 'area-hours', element: <HelperAreaHours /> },
@@ -134,6 +143,7 @@ export const router = createBrowserRouter([
       { path: 'messages', element: <HelperMessages /> },
       { path: 'chat/:conversationId', element: <HelperChat /> },
       { path: 'profile', element: <HelperProfilePage /> },
+      { path: 'personal-info', element: <HelperPersonalInfo /> },
     ],
   },
   { path: '*', element: <NotFound /> },

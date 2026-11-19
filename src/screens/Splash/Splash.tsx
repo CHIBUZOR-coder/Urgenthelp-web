@@ -1,14 +1,23 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { useAuth } from '@/context/AuthContext';
 
 export function Splash() {
   const navigate = useNavigate();
+  const { isAuthenticated, role, lastKnownPhone } = useAuth();
 
   useEffect(() => {
-    const t = setTimeout(() => navigate('/choose-role'), 1800);
+    const destination = isAuthenticated
+      ? role === 'helper'
+        ? '/helper/home'
+        : '/home'
+      : lastKnownPhone
+        ? '/welcome-back'
+        : '/choose-role';
+    const t = setTimeout(() => navigate(destination), 1800);
     return () => clearTimeout(t);
-  }, [navigate]);
+  }, [navigate, isAuthenticated, role, lastKnownPhone]);
 
   return (
     <div className="min-h-screen bg-brand flex flex-col items-center justify-center px-6 text-center">

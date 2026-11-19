@@ -1,14 +1,48 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, CreditCard, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
+import { Spinner } from '@/components/Spinner';
+import { Skeleton } from '@/components/Skeleton';
 import { WALLET_BALANCE, WALLET_TRANSACTIONS } from '@/mocks/wallet';
 
 export function Wallet() {
   const [adding, setAdding] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // TODO: replace with the real data fetch once Wallet pulls from the API instead of mocks.
+    const t = setTimeout(() => setLoading(false), 600);
+    return () => clearTimeout(t);
+  }, []);
 
   function addMoney() {
     setAdding(true);
     setTimeout(() => setAdding(false), 900);
+  }
+
+  if (loading) {
+    return (
+      <AppShell>
+        <div className="px-5 md:px-8 pt-4 pb-8 max-w-3xl">
+          <h1 className="font-display font-semibold text-[22px] text-ink">Wallet</h1>
+          <Skeleton className="mt-4 h-[148px] w-full rounded-card-lg" />
+          <Skeleton className="mt-6 h-6 w-40" />
+          <Skeleton className="mt-3 h-[72px] w-full rounded-card-lg" />
+          <Skeleton className="mt-6 h-6 w-36" />
+          <div className="flex flex-col gap-0 mt-3 bg-panel border border-line rounded-card-lg px-4 divide-y divide-line">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3 py-3.5">
+                <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+                <div className="flex-1 min-w-0 flex flex-col gap-2">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </AppShell>
+    );
   }
 
   return (
@@ -26,7 +60,7 @@ export function Wallet() {
             disabled={adding}
             className="mt-4 inline-flex items-center gap-2 h-11 px-[18px] rounded-full bg-white text-brand text-sm font-bold disabled:opacity-70"
           >
-            <Plus className="w-4 h-4" />
+            {adding ? <Spinner className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
             {adding ? 'Adding…' : 'Add money'}
           </button>
         </div>

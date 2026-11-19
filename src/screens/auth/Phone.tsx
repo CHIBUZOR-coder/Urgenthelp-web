@@ -13,7 +13,7 @@ export function Phone() {
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setPhone(value);
-    navigate('/verify');
+    navigate('/name');
   }
 
   return (
@@ -55,7 +55,7 @@ export function Phone() {
 
         <div className="mt-auto pb-8 pt-8">
           <button type="submit" disabled={value.length < 10} className="btn btn-primary w-full disabled:opacity-40">
-            Send code
+            Continue
           </button>
           <p className="text-center text-xs text-ink-faint mt-3">
             By continuing you agree to our Terms and Privacy Policy.

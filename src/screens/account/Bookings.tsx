@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, MapPin, ChevronRight } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
+import { Skeleton } from '@/components/Skeleton';
 import { BOOKINGS, type BookingListItem } from '@/mocks/bookings';
 
 const TABS = ['Upcoming', 'Past'] as const;
@@ -15,10 +16,33 @@ function statusBadge(status: BookingListItem['status']) {
 export function Bookings() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Upcoming');
+  const [loading, setLoading] = useState(true);
   const items = BOOKINGS.filter((b) => (tab === 'Upcoming' ? b.status === 'upcoming' : b.status !== 'upcoming'));
+
+  useEffect(() => {
+    // TODO: replace with the real data fetch once Bookings pulls from the API instead of mocks.
+    const t = setTimeout(() => setLoading(false), 600);
+    return () => clearTimeout(t);
+  }, []);
 
   function openBooking(b: BookingListItem) {
     if (b.status === 'upcoming') navigate('/request/tracking');
+  }
+
+  if (loading) {
+    return (
+      <AppShell>
+        <div className="px-5 md:px-8 pt-4 pb-8 max-w-3xl">
+          <h1 className="font-display font-semibold text-[22px] text-ink">Bookings</h1>
+          <Skeleton className="mt-4 h-11 w-full max-w-xs rounded-pill" />
+          <div className="flex flex-col gap-3 mt-5">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <Skeleton key={i} className="h-[164px] w-full rounded-card-lg" />
+            ))}
+          </div>
+        </div>
+      </AppShell>
+    );
   }
 
   return (

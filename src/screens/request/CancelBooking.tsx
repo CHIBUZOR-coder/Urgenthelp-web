@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 
 const REASONS = [
@@ -72,7 +73,13 @@ export function CancelBooking() {
 
         <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
           <button onClick={confirmCancel} disabled={cancelling} className="btn btn-danger w-full disabled:opacity-60">
-            {cancelling ? 'Cancelling…' : 'Cancel booking'}
+            {cancelling ? (
+              <>
+                <Spinner className="w-4 h-4" /> Cancelling…
+              </>
+            ) : (
+              'Cancel booking'
+            )}
           </button>
           <button onClick={() => navigate(-1)} className="btn btn-ghost w-full">
             Keep booking

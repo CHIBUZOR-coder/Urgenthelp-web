@@ -1,37 +1,45 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 
 interface AuthSetupState {
+  role: 'customer' | 'helper';
   phone: string;
   firstName: string;
   lastName: string;
   email: string;
   addressLabel: string;
   addressLine: string;
+  notice: string | null;
 }
 
 interface AuthSetupContextValue extends AuthSetupState {
+  setRole: (role: AuthSetupState['role']) => void;
   setPhone: (phone: string) => void;
   setNameFields: (firstName: string, lastName: string, email: string) => void;
   setAddress: (label: string, line: string) => void;
+  setNotice: (notice: string | null) => void;
 }
 
 const AuthSetupContext = createContext<AuthSetupContextValue | null>(null);
 
 export function AuthSetupProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthSetupState>({
+    role: 'customer',
     phone: '',
     firstName: '',
     lastName: '',
     email: '',
     addressLabel: '',
     addressLine: '',
+    notice: null,
   });
 
   const value: AuthSetupContextValue = {
     ...state,
+    setRole: (role) => setState((s) => ({ ...s, role })),
     setPhone: (phone) => setState((s) => ({ ...s, phone })),
     setNameFields: (firstName, lastName, email) => setState((s) => ({ ...s, firstName, lastName, email })),
     setAddress: (addressLabel, addressLine) => setState((s) => ({ ...s, addressLabel, addressLine })),
+    setNotice: (notice) => setState((s) => ({ ...s, notice })),
   };
 
   return <AuthSetupContext.Provider value={value}>{children}</AuthSetupContext.Provider>;

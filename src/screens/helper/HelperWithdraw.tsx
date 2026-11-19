@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Landmark } from 'lucide-react';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { AVAILABLE_BALANCE } from '@/mocks/helperEarnings';
 
@@ -56,7 +57,13 @@ export function HelperWithdraw() {
             disabled={withdrawing || value <= 0 || value > AVAILABLE_BALANCE}
             className="btn btn-primary w-full disabled:opacity-40"
           >
-            {withdrawing ? 'Processing…' : `Withdraw ₦${value.toLocaleString()}`}
+            {withdrawing ? (
+              <>
+                <Spinner className="w-4 h-4" /> Processing…
+              </>
+            ) : (
+              `Withdraw ₦${value.toLocaleString()}`
+            )}
           </button>
         </div>
       </form>

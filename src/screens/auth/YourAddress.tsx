@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Navigation, Search, Home as HomeIcon, Briefcase } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useAuthSetup } from '@/context/AuthSetupContext';
 
 const SAVE_AS = ['Home', 'Work', 'Other'] as const;
@@ -60,7 +61,7 @@ export function YourAddress() {
           onClick={useMyLocation}
           className="absolute right-5 top-5 h-11 px-[18px] rounded-full bg-white flex items-center gap-2 shadow-card text-brand font-bold text-sm"
         >
-          <Navigation className="w-4 h-4" />
+          {locating ? <Spinner className="w-4 h-4" /> : <Navigation className="w-4 h-4" />}
           {locating ? 'Locating…' : 'Use my location'}
         </button>
       </div>

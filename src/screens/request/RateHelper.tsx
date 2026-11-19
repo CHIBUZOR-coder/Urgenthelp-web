@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Star, BadgeCheck } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 
 const TAGS = ['On time', 'Very thorough', 'Friendly', 'Good communication', 'Would book again'];
@@ -112,7 +113,13 @@ export function RateHelper() {
 
         <div className="mt-auto pb-8 pt-8 flex flex-col items-center gap-2">
           <button onClick={submit} disabled={submitting} className="btn btn-primary w-full disabled:opacity-60">
-            {submitting ? 'Submitting…' : 'Submit review'}
+            {submitting ? (
+              <>
+                <Spinner className="w-4 h-4" /> Submitting…
+              </>
+            ) : (
+              'Submit review'
+            )}
           </button>
           <button onClick={() => { reset(); navigate('/home'); }} className="text-ink-soft font-semibold text-sm">
             Skip for now

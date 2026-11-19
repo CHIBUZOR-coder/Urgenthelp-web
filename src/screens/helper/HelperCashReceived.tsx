@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Banknote } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { CURRENT_JOB } from '@/mocks/helperJobs';
 
 export function HelperCashReceived() {
@@ -30,7 +31,13 @@ export function HelperCashReceived() {
 
         <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
           <button onClick={confirm} disabled={confirming} className="btn btn-primary w-full disabled:opacity-60">
-            {confirming ? 'Confirming…' : 'Yes, I received it'}
+            {confirming ? (
+              <>
+                <Spinner className="w-4 h-4" /> Confirming…
+              </>
+            ) : (
+              'Yes, I received it'
+            )}
           </button>
           <button onClick={() => navigate('/helper/messages')} className="btn btn-ghost w-full">
             No, message the customer

@@ -1,15 +1,42 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useHelperJob } from '@/context/HelperJobContext';
+import { useAuth } from '@/context/AuthContext';
+import { verifyOtp, toApiPhone, maskPhone, ApiError } from '@/lib/api';
 
 export function HelperVerifyCode() {
   const navigate = useNavigate();
-  const { phone } = useHelperJob();
+  const { phone, displayName } = useHelperJob();
+  const { setTokens } = useAuth();
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
+  const [verifying, setVerifying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const complete = digits.every((d) => d !== '');
+
+  useEffect(() => {
+    if (!phone) navigate('/helper/phone', { replace: true });
+  }, [phone, navigate]);
+
+  async function submit() {
+    if (!complete || verifying) return;
+    setError(null);
+    setVerifying(true);
+    try {
+      const tokens = await verifyOtp(toApiPhone(phone), digits.join(''));
+      setTokens(tokens, 'helper', phone, displayName);
+      navigate('/helper/services');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not verify code. Please try again.');
+      setDigits(['', '', '', '', '', '']);
+      inputs.current[0]?.focus();
+    } finally {
+      setVerifying(false);
+    }
+  }
 
   function setDigit(i: number, v: string) {
     const d = v.replace(/\D/g, '').slice(-1);
@@ -19,14 +46,28 @@ export function HelperVerifyCode() {
     if (d && i < 5) inputs.current[i + 1]?.focus();
   }
 
+  function handlePaste(e: React.ClipboardEvent<HTMLInputElement>) {
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    e.preventDefault();
+    const next = [...digits];
+    for (let i = 0; i < pasted.length; i++) next[i] = pasted[i];
+    setDigits(next);
+    inputs.current[Math.min(pasted.length, 5)]?.focus();
+  }
+
+  useEffect(() => {
+    if (complete && !verifying) submit();
+  }, [complete]);
+
   return (
     <FlowScreenShell>
-      <FlowHeader />
+      <FlowHeader step={3} totalSteps={3} hideForward />
       <div className="px-5 md:px-8 pt-2 flex-1 flex flex-col">
         <h1 className="font-display font-semibold text-[28px] leading-[32px] tracking-[-0.0286em] text-ink">
           Enter the 6-digit code
         </h1>
-        <p className="text-ink-soft text-base mt-2">Sent to +234 {phone || '803 456 7890'}</p>
+        <p className="text-ink-soft text-base mt-2">Sent to +234{maskPhone(phone)}</p>
 
         <div className="flex gap-2 mt-6">
           {digits.map((d, i) => (
@@ -35,9 +76,11 @@ export function HelperVerifyCode() {
               ref={(el) => (inputs.current[i] = el)}
               value={d}
               onChange={(e) => setDigit(i, e.target.value)}
+              onPaste={handlePaste}
               inputMode="numeric"
               maxLength={1}
               autoFocus={i === 0}
+              aria-label={`Digit ${i + 1} of 6`}
               className={`flex-1 min-w-0 h-14 text-center text-xl font-display font-semibold bg-white rounded-2xl text-ink outline-none border ${
                 i === digits.findIndex((x) => x === '') || (complete && i === 5) ? 'border-2 border-brand' : 'border-line'
               }`}
@@ -45,13 +88,17 @@ export function HelperVerifyCode() {
           ))}
         </div>
 
+        {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
+
         <div className="mt-auto pb-8 pt-8">
-          <button
-            onClick={() => complete && navigate('/helper/services')}
-            disabled={!complete}
-            className="btn btn-primary w-full disabled:opacity-40"
-          >
-            Verify
+          <button onClick={submit} disabled={!complete || verifying} className="btn btn-primary w-full disabled:opacity-40">
+            {verifying ? (
+              <>
+                <Spinner className="w-4 h-4" /> Verifying…
+              </>
+            ) : (
+              'Verify'
+            )}
           </button>
         </div>
       </div>

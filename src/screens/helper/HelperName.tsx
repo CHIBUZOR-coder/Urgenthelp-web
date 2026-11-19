@@ -1,0 +1,166 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
+import { FlowHeader } from '@/components/shell/FlowHeader';
+import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
+import { useHelperJob } from '@/context/HelperJobContext';
+import { useAuthSetup } from '@/context/AuthSetupContext';
+import { register, toApiPhone, ApiError } from '@/lib/api';
+
+export function HelperName() {
+  const navigate = useNavigate();
+  const { phone, displayName, setDisplayName } = useHelperJob();
+  const { role, setNotice, setPhone: setAuthPhone } = useAuthSetup();
+  const [name, setName] = useState(displayName);
+  const [mail, setMail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!phone) navigate('/helper/phone', { replace: true });
+  }, [phone, navigate]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setLoading(true);
+    const apiPhone = toApiPhone(phone);
+    try {
+      await register({
+        phone: apiPhone,
+        email: mail,
+        full_name: name.trim(),
+        role,
+        password,
+      });
+      setDisplayName(name);
+      navigate('/helper/verify');
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'AUTH_PHONE_TAKEN') {
+        setAuthPhone(phone);
+        setNotice('This phone number already has an account. Please log in instead.');
+        navigate('/welcome-back');
+        return;
+      }
+      setError(err instanceof ApiError ? err.message : 'Could not create your account. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <FlowScreenShell>
+      <FlowHeader />
+      <form onSubmit={submit} className="px-5 md:px-8 pt-2 flex-1 flex flex-col">
+        <h1 className="font-display font-semibold text-[28px] leading-[32px] tracking-[-0.0286em] text-ink">
+          What's your full name?
+        </h1>
+        <p className="text-ink-soft text-base mt-2">Customers see this once you accept a job.</p>
+
+        <label className="mt-6 block">
+          <span className="text-sm font-semibold text-ink">Full name</span>
+          <input
+            type="text"
+            required
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Tolu Adeyemi"
+            className="mt-2 w-full bg-white border-2 border-brand rounded-2xl px-4 h-14 outline-none text-ink placeholder:text-ink-faint"
+          />
+        </label>
+
+        <label className="mt-4 block">
+          <span className="text-sm font-semibold text-ink">Email</span>
+          <input
+            type="email"
+            required
+            value={mail}
+            onChange={(e) => setMail(e.target.value)}
+            placeholder="you@example.com"
+            className="mt-2 w-full bg-white border border-line rounded-2xl px-4 h-14 outline-none text-ink placeholder:text-ink-faint focus:border-brand focus:border-2"
+          />
+          <span className="text-xs text-ink-soft mt-1.5 block">For payout receipts and account recovery.</span>
+        </label>
+
+        <label className="mt-4 block">
+          <span className="text-sm font-semibold text-ink">Password</span>
+          <div className="relative mt-2">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              required
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 8 characters"
+              className="w-full bg-white border border-line rounded-2xl pl-4 pr-12 h-14 outline-none text-ink placeholder:text-ink-faint focus:border-brand focus:border-2"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-ink-faint"
+            >
+              {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+            </button>
+          </div>
+          <span className="text-xs text-ink-soft mt-1.5 block">You'll use this with your phone number to log in.</span>
+        </label>
+
+        <label className="mt-4 block">
+          <span className="text-sm font-semibold text-ink">Confirm password</span>
+          <div className="relative mt-2">
+            <input
+              type={showConfirmPassword ? 'text' : 'password'}
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter your password"
+              className="w-full bg-white border border-line rounded-2xl pl-4 pr-12 h-14 outline-none text-ink placeholder:text-ink-faint focus:border-brand focus:border-2"
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((v) => !v)}
+              aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-ink-faint"
+            >
+              {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+            </button>
+          </div>
+        </label>
+
+        {error && <p className="text-red-600 text-sm mt-4">{error}</p>}
+
+        <div className="mt-auto pb-8 pt-8">
+          <button
+            type="submit"
+            disabled={!name || !mail || !password || !confirmPassword || loading}
+            className="btn btn-primary w-full disabled:opacity-40"
+          >
+            {loading ? (
+              <>
+                <Spinner className="w-4 h-4" /> Creating account…
+              </>
+            ) : (
+              'Continue'
+            )}
+          </button>
+        </div>
+      </form>
+    </FlowScreenShell>
+  );
+}
