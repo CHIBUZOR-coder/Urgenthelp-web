@@ -17,7 +17,7 @@ const SERVICES = [
 
 export function Home() {
   const { firstName } = useAuthSetup();
-  const { fullName } = useAuth();
+  const { fullName, profilePhotoUrl } = useAuth();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -74,7 +74,7 @@ export function Home() {
     <AppShell>
       <div className="px-5 md:px-8 pt-4 pb-6 max-w-5xl">
         <div className="flex items-center gap-3">
-          <img src="/figma/user-tolu.png" alt="" className="w-11 h-11 rounded-full object-cover shrink-0" />
+          <img src={profilePhotoUrl || '/figma/user-tolu.png'} alt="" className="w-11 h-11 rounded-full object-cover shrink-0" />
           <div className="flex-1 min-w-0">
             <h1 className="font-display font-semibold text-lg text-ink truncate">
               {displayFirstName ? `${greeting}, ${displayFirstName}` : greeting}

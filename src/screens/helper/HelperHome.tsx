@@ -2,19 +2,25 @@ import { useNavigate } from 'react-router-dom';
 import { MapPin, ChevronRight, MessageCircle, ArrowRight } from 'lucide-react';
 import { AppShell, HELPER_NAV_ITEMS } from '@/components/shell/AppShell';
 import { useHelperJob } from '@/context/HelperJobContext';
+import { useAuth } from '@/context/AuthContext';
 import { CURRENT_JOB } from '@/mocks/helperJobs';
 import { THIS_WEEK_TOTAL } from '@/mocks/helperEarnings';
 
 export function HelperHome() {
   const navigate = useNavigate();
   const { online, setOnline, primaryArea, displayName } = useHelperJob();
-  const helperFirst = (displayName || 'Adaeze Okafor').split(' ')[0];
+  const { fullName, profilePhotoUrl } = useAuth();
+  const helperFirst = (fullName || displayName || 'Adaeze Okafor').split(' ')[0];
 
   return (
     <AppShell items={HELPER_NAV_ITEMS}>
       <div className="px-5 md:px-8 pt-4 pb-6 max-w-5xl">
         <div className="flex items-center gap-3">
-          <img src="/figma/helper-adaeze-square.png" alt="" className="w-11 h-11 rounded-full object-cover shrink-0" />
+          <img
+            src={profilePhotoUrl || '/figma/helper-adaeze-square.png'}
+            alt=""
+            className="w-11 h-11 rounded-full object-cover shrink-0"
+          />
           <div className="flex-1 min-w-0">
             <h1 className="font-display font-semibold text-lg text-ink truncate">Good morning, {helperFirst}</h1>
             <button className="flex items-center gap-1 text-ink-soft text-sm mt-0.5">

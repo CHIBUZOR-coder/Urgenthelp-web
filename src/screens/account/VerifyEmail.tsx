@@ -7,7 +7,7 @@ import { requestEmailVerification, verifyEmailOtp, ApiError } from '@/lib/api';
 
 export function VerifyEmail() {
   const navigate = useNavigate();
-  const { accessToken, email, markEmailVerified } = useAuth();
+  const { accessToken, email, markEmailVerified, refreshProfile } = useAuth();
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [cooldown, setCooldown] = useState(0);
   const [sending, setSending] = useState(false);
@@ -72,6 +72,7 @@ export function VerifyEmail() {
     try {
       await verifyEmailOtp(digits.join(''), accessToken);
       markEmailVerified();
+      await refreshProfile().catch(() => {});
       navigate('/account', { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not verify that code. Please try again.');

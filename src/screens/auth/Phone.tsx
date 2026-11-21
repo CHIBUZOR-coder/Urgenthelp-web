@@ -3,17 +3,34 @@ import { useNavigate } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useAuthSetup } from '@/context/AuthSetupContext';
+import { checkPhone, toApiPhone, ApiError } from '@/lib/api';
 
 export function Phone() {
   const navigate = useNavigate();
   const { phone, setPhone } = useAuthSetup();
   const [value, setValue] = useState(phone);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setPhone(value);
-    navigate('/name');
+    setError(null);
+    setLoading(true);
+    try {
+      const { is_registered } = await checkPhone(toApiPhone(value));
+      if (is_registered) {
+        setError('This phone number already has an account.');
+        return;
+      }
+      setPhone(value);
+      navigate('/name');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not verify your phone number. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -53,9 +70,21 @@ export function Phone() {
           <p className="text-ink-soft text-sm">Helpers only see your number after you book.</p>
         </div>
 
+        {error && <p className="text-red-600 text-sm mt-4">{error}</p>}
+
         <div className="mt-auto pb-8 pt-8">
-          <button type="submit" disabled={value.length < 10} className="btn btn-primary w-full disabled:opacity-40">
-            Continue
+          <button
+            type="submit"
+            disabled={value.length < 10 || loading}
+            className="btn btn-primary w-full disabled:opacity-40"
+          >
+            {loading ? (
+              <>
+                <Spinner className="w-4 h-4" /> Checking…
+              </>
+            ) : (
+              'Continue'
+            )}
           </button>
           <p className="text-center text-xs text-ink-faint mt-3">
             By continuing you agree to our Terms and Privacy Policy.

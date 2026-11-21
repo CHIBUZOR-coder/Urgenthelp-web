@@ -21,9 +21,18 @@ import { useAuth } from '@/context/AuthContext';
 export function Account() {
   const navigate = useNavigate();
   const { firstName, lastName, phone } = useAuthSetup();
-  const { clearTokens, fullName: authFullName, lastKnownPhone, email, emailVerified } = useAuth();
+  const {
+    clearTokens,
+    fullName: authFullName,
+    phone: profilePhone,
+    lastKnownPhone,
+    email,
+    emailVerified,
+    profilePhotoUrl,
+    uploadProfilePhoto,
+  } = useAuth();
   const displayName = [firstName, lastName].filter(Boolean).join(' ') || authFullName || 'Your account';
-  const displayPhone = phone || lastKnownPhone || '';
+  const displayPhone = profilePhone || phone || lastKnownPhone || '';
 
   const ROWS: { icon: typeof IdCard; label: string; to?: string }[] = [
     { icon: IdCard, label: 'Personal info', to: '/personal-info' },
@@ -41,7 +50,12 @@ export function Account() {
         <h1 className="font-display font-semibold text-[22px] text-ink">Account</h1>
 
         <div className="flex items-center gap-3 bg-panel border border-line rounded-card-lg p-4 mt-4">
-          <EditableAvatar src="/figma/user-tolu.png" />
+          <EditableAvatar
+            src={profilePhotoUrl || '/figma/user-tolu.png'}
+            onUpload={async (file) => {
+              await uploadProfilePhoto(file);
+            }}
+          />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="font-semibold text-ink text-base truncate">{displayName}</span>

@@ -16,9 +16,16 @@ const ROWS: { icon: typeof IdCard; label: string; to?: string }[] = [
 export function HelperProfilePage() {
   const navigate = useNavigate();
   const { displayName, phone } = useHelperJob();
-  const { clearTokens, fullName: authFullName, lastKnownPhone } = useAuth();
-  const displayFullName = displayName || authFullName || 'Your profile';
-  const displayPhone = phone || lastKnownPhone || '';
+  const {
+    clearTokens,
+    fullName: authFullName,
+    phone: profilePhone,
+    lastKnownPhone,
+    profilePhotoUrl,
+    uploadProfilePhoto,
+  } = useAuth();
+  const displayFullName = authFullName || displayName || 'Your profile';
+  const displayPhone = profilePhone || phone || lastKnownPhone || '';
 
   return (
     <AppShell items={HELPER_NAV_ITEMS}>
@@ -26,7 +33,12 @@ export function HelperProfilePage() {
         <h1 className="font-display font-semibold text-[22px] text-ink">Profile</h1>
 
         <div className="flex items-center gap-3 bg-panel border border-line rounded-card-lg p-4 mt-4">
-          <EditableAvatar src="/figma/helper-adaeze-square.png" />
+          <EditableAvatar
+            src={profilePhotoUrl || '/figma/helper-adaeze-square.png'}
+            onUpload={async (file) => {
+              await uploadProfilePhoto(file);
+            }}
+          />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="font-semibold text-ink text-base truncate">{displayFullName}</span>

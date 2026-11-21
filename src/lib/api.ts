@@ -44,6 +44,7 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
 
   let res: Response;
   try {
@@ -51,7 +52,8 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
       ...options,
       signal: controller.signal,
       headers: {
-        'Content-Type': 'application/json',
+        // Let the browser set the multipart boundary for FormData bodies.
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         // Skips the ngrok free-tier interstitial warning page when API_BASE_URL is an ngrok tunnel;
         // harmless no-op against any other host.
         'ngrok-skip-browser-warning': 'true',
@@ -141,6 +143,18 @@ export function generatePassword() {
   return btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, '').slice(0, 20) + 'aA1!';
 }
 
+export interface PhoneCheckResponse {
+  phone: string;
+  is_registered: boolean;
+}
+
+export function checkPhone(phone: string) {
+  return request<PhoneCheckResponse>('/api/v1/auth/phone/check', {
+    method: 'POST',
+    body: JSON.stringify({ phone }),
+  });
+}
+
 export function sendOtp(phone: string) {
   return request<void>('/api/v1/auth/otp/send', {
     method: 'POST',
@@ -219,4 +233,85 @@ export function verifyEmailOtp(otp: string, accessToken: string) {
     { method: 'POST', body: JSON.stringify({ otp }) },
     accessToken
   );
+}
+
+export type UserRole = 'customer' | 'helper' | 'admin';
+
+export interface UserProfile {
+  id: string;
+  phone: string;
+  email: string | null;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+  is_id_verified: boolean;
+  is_phone_verified: boolean;
+  email_verified_at: string | null;
+  phone_verified_at: string | null;
+  trust_score: number;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  profile_photo_url: string | null;
+}
+
+export interface UpdateProfilePayload {
+  full_name?: string | null;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export type IdentityDocumentType = 'nin' | 'drivers_license' | 'voters_card' | 'international_passport';
+
+export interface IdentityVerification {
+  id: string;
+  user_id: string;
+  document_type: IdentityDocumentType;
+  status: 'pending' | 'approved' | 'rejected';
+  document_url: string;
+  created_at: string;
+}
+
+export function getMe(accessToken: string) {
+  return request<UserProfile>('/api/v1/users/me', {}, accessToken);
+}
+
+export function updateProfile(payload: UpdateProfilePayload, accessToken: string) {
+  return request<UserProfile>(
+    '/api/v1/users/me',
+    { method: 'PUT', body: JSON.stringify(payload) },
+    accessToken
+  );
+}
+
+export function uploadProfilePhoto(file: File, accessToken: string) {
+  const form = new FormData();
+  form.append('file', file);
+  return request<UserProfile>(
+    '/api/v1/users/me/photo',
+    { method: 'POST', body: form },
+    accessToken
+  );
+}
+
+export function submitIdentityVerification(
+  documentType: IdentityDocumentType,
+  file: File,
+  accessToken: string
+) {
+  const form = new FormData();
+  form.append('document_type', documentType);
+  form.append('file', file);
+  return request<IdentityVerification>(
+    '/api/v1/users/verify-identity',
+    { method: 'POST', body: form },
+    accessToken
+  );
+}
+
+// API phones are stored in E.164-ish form (234XXXXXXXXXX); the UI works with
+// local digits without a leading zero, matching toApiPhone's input.
+export function fromApiPhone(apiPhone: string) {
+  return apiPhone.replace(/^\+?234/, '').replace(/^0+/, '');
 }
