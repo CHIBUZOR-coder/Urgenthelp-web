@@ -2,7 +2,43 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clock, Home as HomeIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
-import { useBookingRequest } from '@/context/BookingRequestContext';
+import { Spinner } from '@/components/Spinner';
+import { useBookingRequest, type CleanType } from '@/context/BookingRequestContext';
+import { useAuth } from '@/context/AuthContext';
+import { getCategories, createBooking, ApiError } from '@/lib/api';
+
+const CLEAN_TYPE_LABEL: Record<CleanType, string> = {
+  standard: 'Standard clean',
+  deep: 'Deep clean',
+  move: 'Move-in or move-out clean',
+};
+const CLEAN_TYPE_DURATION_HOURS: Record<CleanType, number> = {
+  standard: 2,
+  deep: 4,
+  move: 6,
+};
+
+// CreateBookingRequest has no structured fields for clean type / room counts /
+// extras — only a free-text `notes` field — so the rich JobDetails picker's
+// selections are folded in as a human-readable summary rather than dropped.
+function buildNotes(fields: {
+  cleanType: CleanType;
+  bedrooms: string;
+  bathrooms: number;
+  extras: string[];
+  when: 'asap' | 'schedule';
+  selectedDate: string;
+  selectedTime: string;
+}) {
+  const parts = [
+    CLEAN_TYPE_LABEL[fields.cleanType],
+    `${fields.bedrooms} bedroom${fields.bedrooms === '1' ? '' : 's'}`,
+    `${fields.bathrooms} bathroom${fields.bathrooms === 1 ? '' : 's'}`,
+  ];
+  if (fields.extras.length > 0) parts.push(`Extras: ${fields.extras.join(', ')}`);
+  parts.push(fields.when === 'asap' ? 'As soon as possible' : `Scheduled: ${fields.selectedDate} ${fields.selectedTime}`);
+  return parts.join(' · ').slice(0, 1000);
+}
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -37,7 +73,11 @@ function StepHeader() {
 
 export function WhenAndWhere() {
   const navigate = useNavigate();
-  const { when, selectedDate, selectedTime, repeatBooking, setSchedule } = useBookingRequest();
+  const { when, selectedDate, selectedTime, repeatBooking, setSchedule, cleanType, bedrooms, bathrooms, extras, setBooking } =
+    useBookingRequest();
+  const { accessToken, profile } = useAuth();
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const today = useMemo(() => {
     const t = new Date();
     t.setHours(0, 0, 0, 0);
@@ -65,9 +105,39 @@ export function WhenAndWhere() {
     scrollRef.current?.scrollTo({ left: 0 });
   }, [viewMonth]);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    navigate('/request/fair-price');
+    if (!accessToken || creating) return;
+    setError(null);
+    setCreating(true);
+    try {
+      const categories = await getCategories();
+      // Every service tile on Home.tsx links into this same screen, which is
+      // permanently cleaning-flavored content — "Cleaning" is the only
+      // category this fixed UI actually describes.
+      const category = categories.find((c) => c.slug === 'cleaning') ?? categories[0];
+      if (!category) throw new Error('No service categories available.');
+
+      const booking = await createBooking(
+        {
+          category_id: category.id,
+          address: profile?.address || '12 Admiralty Way, Lekki Phase 1, Lagos',
+          latitude: profile?.latitude ?? 6.4433,
+          longitude: profile?.longitude ?? 3.4572,
+          urgency: when === 'asap' ? 'urgent' : 'standard',
+          duration_hours: CLEAN_TYPE_DURATION_HOURS[cleanType],
+          matching_mode: 'manual',
+          notes: buildNotes({ cleanType, bedrooms, bathrooms, extras, when, selectedDate, selectedTime }),
+        },
+        accessToken
+      );
+      setBooking(booking.id, booking.price_range);
+      navigate('/request/fair-price');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not create your request. Please try again.');
+    } finally {
+      setCreating(false);
+    }
   }
 
   return (
@@ -181,7 +251,7 @@ export function WhenAndWhere() {
           </div>
           <div className="flex-1 min-w-0">
             <div className="font-semibold text-ink text-base">Home</div>
-            <div className="text-ink-soft text-sm">12 Admiralty Way, Lekki Phase 1 · Opposite Mega Chicken</div>
+            <div className="text-ink-soft text-sm">{profile?.address || '12 Admiralty Way, Lekki Phase 1, Lagos'}</div>
           </div>
           <button type="button" className="text-brand font-semibold text-sm shrink-0">
             Change
@@ -204,9 +274,17 @@ export function WhenAndWhere() {
           </button>
         </div>
 
+        {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
+
         <div className="mt-auto pb-8 pt-8">
-          <button type="submit" className="btn btn-primary w-full">
-            See fair price
+          <button type="submit" disabled={creating} className="btn btn-primary w-full disabled:opacity-60">
+            {creating ? (
+              <>
+                <Spinner className="w-4 h-4" /> Creating request…
+              </>
+            ) : (
+              'See fair price'
+            )}
           </button>
         </div>
       </form>

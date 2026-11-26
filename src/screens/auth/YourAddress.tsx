@@ -4,30 +4,53 @@ import { ChevronLeft, Navigation, Search, Home as HomeIcon, Briefcase } from 'lu
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuthSetup } from '@/context/AuthSetupContext';
+import { useAuth } from '@/context/AuthContext';
+import { ApiError } from '@/lib/api';
 
 const SAVE_AS = ['Home', 'Work', 'Other'] as const;
 
 export function YourAddress() {
   const navigate = useNavigate();
   const { setAddress } = useAuthSetup();
-  const [line, setLine] = useState('12 Admiralty Way, Lekki Phase 1, Lagos');
+  const { updateProfile } = useAuth();
+  const [line, setLine] = useState('');
   const [landmark, setLandmark] = useState('');
   const [saveAs, setSaveAs] = useState<(typeof SAVE_AS)[number]>('Home');
   const [locating, setLocating] = useState(false);
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function useMyLocation() {
     setLocating(true);
     navigator.geolocation?.getCurrentPosition(
-      () => setLocating(false),
+      (position) => {
+        setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+        setLocating(false);
+      },
       () => setLocating(false),
       { timeout: 4000 }
     );
   }
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setAddress(saveAs, line);
-    navigate('/home');
+    setError(null);
+    setSaving(true);
+    try {
+      await updateProfile({
+        address: line.trim(),
+        address_type: saveAs.toLowerCase() as 'home' | 'work' | 'other',
+        latitude: coords?.latitude ?? null,
+        longitude: coords?.longitude ?? null,
+      });
+      setAddress(saveAs, line);
+      navigate('/home');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save your address. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -81,7 +104,8 @@ export function YourAddress() {
               required
               value={line}
               onChange={(e) => setLine(e.target.value)}
-              className="flex-1 bg-transparent outline-none text-ink"
+              placeholder="12 Admiralty Way, Lekki Phase 1, Lagos"
+              className="flex-1 bg-transparent outline-none text-ink placeholder:text-ink-faint"
             />
           </div>
         </label>
@@ -117,9 +141,17 @@ export function YourAddress() {
           ))}
         </div>
 
+        {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
+
         <div className="mt-auto pt-6">
-          <button type="submit" className="btn btn-primary w-full">
-            Save address
+          <button type="submit" disabled={saving} className="btn btn-primary w-full disabled:opacity-40">
+            {saving ? (
+              <>
+                <Spinner className="w-4 h-4" /> Saving…
+              </>
+            ) : (
+              'Save address'
+            )}
           </button>
         </div>
       </form>

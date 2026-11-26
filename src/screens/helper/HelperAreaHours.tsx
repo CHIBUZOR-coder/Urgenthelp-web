@@ -1,15 +1,54 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useHelperJob } from '@/context/HelperJobContext';
+import { useAuth } from '@/context/AuthContext';
+import { updateHelperMe, ApiError, type AvailabilitySchedule } from '@/lib/api';
 
 const RADII = [5, 10, 15, 20];
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DAYS: { label: string; key: keyof AvailabilitySchedule }[] = [
+  { label: 'Mon', key: 'mon' },
+  { label: 'Tue', key: 'tue' },
+  { label: 'Wed', key: 'wed' },
+  { label: 'Thu', key: 'thu' },
+  { label: 'Fri', key: 'fri' },
+  { label: 'Sat', key: 'sat' },
+  { label: 'Sun', key: 'sun' },
+];
+// Day toggles only capture which days a helper works, not hours — default to a
+// standard working window until the UI grows per-day time pickers.
+const DEFAULT_WINDOW = { start: '08:00', end: '18:00' };
 
 export function HelperAreaHours() {
   const navigate = useNavigate();
   const { primaryArea, radiusKm, availableDays, setArea, toggleDay } = useHelperJob();
+  const { accessToken, updateProfile } = useAuth();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function continueToNext() {
+    if (!accessToken) return;
+    setError(null);
+    setSaving(true);
+    try {
+      const availability_schedule: AvailabilitySchedule = {};
+      for (const { label, key } of DAYS) {
+        if (availableDays.includes(label)) availability_schedule[key] = DEFAULT_WINDOW;
+      }
+      await Promise.all([
+        updateProfile({ address: primaryArea, address_type: 'work' }),
+        updateHelperMe({ service_radius_km: radiusKm, availability_schedule }, accessToken),
+      ]);
+      navigate('/helper/verify-identity');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save your area and hours. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <FlowScreenShell>
@@ -20,9 +59,11 @@ export function HelperAreaHours() {
           <MapPin className="w-4 h-4 text-ink-faint shrink-0" />
           <input
             type="text"
+            required
             value={primaryArea}
             onChange={(e) => setArea({ primaryArea: e.target.value })}
-            className="flex-1 bg-transparent outline-none text-ink"
+            placeholder="Lekki Phase 1"
+            className="flex-1 bg-transparent outline-none text-ink placeholder:text-ink-faint"
           />
         </label>
 
@@ -57,7 +98,7 @@ export function HelperAreaHours() {
 
         <h2 className="font-display font-semibold text-lg text-ink mt-6">Which days are you available?</h2>
         <div className="flex flex-wrap gap-2 mt-3">
-          {DAYS.map((d) => {
+          {DAYS.map(({ label: d }) => {
             const active = availableDays.includes(d);
             return (
               <button
@@ -74,9 +115,21 @@ export function HelperAreaHours() {
           })}
         </div>
 
+        {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
+
         <div className="mt-auto pb-8 pt-8">
-          <button onClick={() => navigate('/helper/verify-identity')} className="btn btn-primary w-full">
-            Continue
+          <button
+            onClick={continueToNext}
+            disabled={saving || !primaryArea.trim()}
+            className="btn btn-primary w-full disabled:opacity-40"
+          >
+            {saving ? (
+              <>
+                <Spinner className="w-4 h-4" /> Saving…
+              </>
+            ) : (
+              'Continue'
+            )}
           </button>
         </div>
       </div>

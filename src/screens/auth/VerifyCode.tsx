@@ -10,7 +10,7 @@ import { sendOtp, verifyOtp, toApiPhone, maskPhone, ApiError } from '@/lib/api';
 
 export function VerifyCode() {
   const navigate = useNavigate();
-  const { phone, role, firstName, lastName, email } = useAuthSetup();
+  const { phone, role, firstName, lastName, email, setStep } = useAuthSetup();
   const { setTokens } = useAuth();
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [cooldown, setCooldown] = useState(42);
@@ -22,6 +22,11 @@ export function VerifyCode() {
   useEffect(() => {
     if (!phone) navigate('/phone', { replace: true });
   }, [phone, navigate]);
+
+  useEffect(() => {
+    setStep('verify');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -62,6 +67,7 @@ export function VerifyCode() {
     try {
       const tokens = await verifyOtp(toApiPhone(phone), digits.join(''));
       setTokens(tokens, role, phone, `${firstName} ${lastName}`.trim(), email);
+      setStep(null); // account is verified now — AuthContext's own persistence takes over
       navigate('/address');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not verify code. Please try again.');

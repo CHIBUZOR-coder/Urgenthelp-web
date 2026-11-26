@@ -6,12 +6,12 @@ import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuthSetup } from '@/context/AuthSetupContext';
 import { useAuth } from '@/context/AuthContext';
-import { login, toApiPhone, ApiError } from '@/lib/api';
+import { login, getMe, toApiPhone, ApiError } from '@/lib/api';
 
 export function ReturningUser() {
   const navigate = useNavigate();
   const { phone, setPhone, setRole, notice, setNotice } = useAuthSetup();
-  const { lastKnownPhone, lastKnownRole, setTokens } = useAuth();
+  const { lastKnownPhone, setTokens } = useAuth();
   const [value, setValue] = useState(phone || lastKnownPhone || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -24,7 +24,10 @@ export function ReturningUser() {
     setLoading(true);
     try {
       const tokens = await login(toApiPhone(value), password);
-      const resolvedRole = value === lastKnownPhone && lastKnownRole ? lastKnownRole : 'customer';
+      // The backend is the source of truth for role — local "last known" data can be
+      // stale or absent (e.g. after clearing storage), so never guess from it.
+      const { role: apiRole } = await getMe(tokens.access_token);
+      const resolvedRole = apiRole === 'helper' ? 'helper' : 'customer';
       setTokens(tokens, resolvedRole, value);
       setRole(resolvedRole);
       setPhone(value);

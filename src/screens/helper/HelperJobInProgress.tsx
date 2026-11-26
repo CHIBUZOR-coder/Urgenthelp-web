@@ -1,29 +1,55 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Check, Circle, MessageCircle } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { MessageCircle } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
-import { CURRENT_JOB } from '@/mocks/helperJobs';
-
-const TASKS = ['Arrived and started', 'Removing dust and clutter', 'Mopping and vacuuming floors', 'Kitchen and bathroom surfaces', 'Final walkthrough'];
+import { Spinner } from '@/components/Spinner';
+import { useAuth } from '@/context/AuthContext';
+import { getBooking, completeBooking, ApiError, type BookingResponse } from '@/lib/api';
 
 export function HelperJobInProgress() {
   const navigate = useNavigate();
-  const [elapsed, setElapsed] = useState(6490);
-  const [done, setDone] = useState<Record<string, boolean>>({ [TASKS[0]]: true, [TASKS[1]]: true });
-  const allDone = TASKS.every((t) => done[t]);
+  const { bookingId } = useParams<{ bookingId: string }>();
+  const { accessToken } = useAuth();
+  const [booking, setBooking] = useState<BookingResponse | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [completing, setCompleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!accessToken || !bookingId) return;
+    getBooking(bookingId, accessToken)
+      .then(setBooking)
+      .catch(() => {});
+  }, [accessToken, bookingId]);
 
   useEffect(() => {
     const t = setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, []);
 
-  function toggleTask(task: string) {
-    setDone((d) => ({ ...d, [task]: !d[task] }));
-  }
-
   const h = String(Math.floor(elapsed / 3600)).padStart(1, '0');
   const m = String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0');
   const s = String(elapsed % 60).padStart(2, '0');
+
+  async function markDone() {
+    if (completing) return;
+    // No real booking to act on (e.g. reached via the local-only counter-offer
+    // path) — just move on without calling the API.
+    if (!accessToken || !bookingId) {
+      navigate('/helper/job-done');
+      return;
+    }
+    setError(null);
+    setCompleting(true);
+    try {
+      await completeBooking(bookingId, accessToken);
+      navigate(`/helper/job-done/${bookingId}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not mark this job as done. Please try again.');
+    } finally {
+      setCompleting(false);
+    }
+  }
 
   return (
     <FlowScreenShell>
@@ -31,7 +57,7 @@ export function HelperJobInProgress() {
         <span className="w-11 h-11" />
         <span className="font-bold text-ink text-base">Job in progress</span>
         <button
-          onClick={() => navigate('/helper/chat/tolu-adeyemi')}
+          onClick={() => navigate('/helper/messages')}
           aria-label="Message"
           className="w-11 h-11 rounded-full bg-panel border border-line flex items-center justify-center text-ink"
         >
@@ -44,33 +70,21 @@ export function HelperJobInProgress() {
           <span className="font-display font-semibold text-[48px] leading-none tracking-[-0.02em] text-ink">
             {h}:{m}:{s}
           </span>
-          <p className="text-ink-soft text-sm mt-2">{CURRENT_JOB.serviceName}</p>
+          <p className="text-ink-soft text-sm mt-2">{booking?.category_name ?? 'Service in progress'}</p>
         </div>
 
-        <h2 className="font-display font-semibold text-lg text-ink mt-6">Checklist</h2>
-        <div className="bg-panel border border-line rounded-card-lg p-4 mt-3">
-          {TASKS.map((t) => {
-            const isDone = !!done[t];
-            return (
-              <button key={t} type="button" onClick={() => toggleTask(t)} className="flex items-center gap-2.5 py-1.5 w-full text-left">
-                <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                    isDone ? 'bg-brand text-white' : 'bg-panel-2 text-ink-faint'
-                  }`}
-                >
-                  {isDone ? <Check className="w-3.5 h-3.5" /> : <Circle className="w-2.5 h-2.5 fill-current" />}
-                </span>
-                <span className={`text-sm ${isDone ? 'text-ink' : 'text-ink-soft'}`}>{t}</span>
-              </button>
-            );
-          })}
-        </div>
+        {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
 
         <div className="mt-auto pb-8 pt-8">
-          <button onClick={() => navigate('/helper/job-done')} disabled={!allDone} className="btn btn-primary w-full disabled:opacity-40">
-            Mark job as done
+          <button onClick={markDone} disabled={completing} className="btn btn-primary w-full disabled:opacity-60">
+            {completing ? (
+              <>
+                <Spinner className="w-4 h-4" /> Completing…
+              </>
+            ) : (
+              'Mark job as done'
+            )}
           </button>
-          {!allDone && <p className="text-center text-ink-soft text-xs mt-2">Check off every task to finish</p>}
         </div>
       </div>
     </FlowScreenShell>

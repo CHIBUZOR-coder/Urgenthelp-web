@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Info, Sparkles, Star, BadgeCheck, RefreshCw } from 'lucide-react';
 import { useBookingRequest } from '@/context/BookingRequestContext';
-import { HELPER_OFFERS } from '@/mocks/helperOffers';
+import { useAuth } from '@/context/AuthContext';
+import { selectHelper as selectHelperApi, ApiError } from '@/lib/api';
 import type { MatchCandidate } from '@/types';
 
 function StepHeader() {
@@ -25,6 +27,8 @@ function StepHeader() {
 }
 
 export function Offers() {
+  const { candidates, priceRange } = useBookingRequest();
+
   return (
     <div className="min-h-screen bg-surface">
       <StepHeader />
@@ -32,13 +36,15 @@ export function Offers() {
         <div className="bg-[#EDF2FC] rounded-card-lg p-3.5 flex items-center gap-3">
           <Info className="w-5 h-5 text-brand shrink-0" />
           <div>
-            <div className="font-semibold text-sm text-brand">Fair price: ₦18,000 – ₦24,000</div>
-            <div className="text-xs text-ink-soft mt-0.5">Offers are held for 9:52. Prices can't change once you choose.</div>
+            <div className="font-semibold text-sm text-brand">
+              Fair price: ₦{(priceRange?.minimum ?? 18000).toLocaleString()} – ₦{(priceRange?.maximum ?? 24000).toLocaleString()}
+            </div>
+            <div className="text-xs text-ink-soft mt-0.5">Prices can't change once you choose.</div>
           </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 mt-4">
-          {HELPER_OFFERS.map((offer, i) => (
+          {candidates.map((offer, i) => (
             <OfferCard key={offer.helper_id} offer={offer} best={i === 0} />
           ))}
         </div>
@@ -57,22 +63,30 @@ export function Offers() {
   );
 }
 
-function priceNote(offer: MatchCandidate) {
-  if (offer.price_quote > 24000) {
-    const pct = Math.round(((offer.price_quote - 21000) / 21000) * 100);
-    return { text: `${pct}% above fair range`, className: 'text-amber-700' };
-  }
-  return { text: 'Within fair range', className: 'text-brand' };
-}
+// Every candidate shows the same booking-level recommended price (the
+// backend has no per-candidate pricing), so it's within range by
+// construction — no per-offer price comparison to make anymore.
+const PRICE_NOTE = { text: 'Within fair range', className: 'text-brand' };
 
 function OfferCard({ offer, best }: { offer: MatchCandidate; best: boolean }) {
   const navigate = useNavigate();
-  const { selectHelper } = useBookingRequest();
-  const note = priceNote(offer);
+  const { bookingId, selectHelper } = useBookingRequest();
+  const { accessToken } = useAuth();
+  const [choosing, setChoosing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  function choose() {
-    selectHelper(offer);
-    navigate('/request/review');
+  async function choose() {
+    if (!accessToken || !bookingId || choosing) return;
+    setError(null);
+    setChoosing(true);
+    try {
+      await selectHelperApi(bookingId, offer.helper_id, accessToken);
+      selectHelper(offer);
+      navigate('/request/review');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not select this helper. Please try again.');
+      setChoosing(false);
+    }
   }
   function view() {
     selectHelper(offer);
@@ -107,11 +121,15 @@ function OfferCard({ offer, best }: { offer: MatchCandidate; best: boolean }) {
       <div className="flex items-center justify-between mt-4">
         <div>
           <div className="font-display font-semibold text-xl text-ink">₦{offer.price_quote.toLocaleString()}</div>
-          <div className={`text-xs font-medium ${note.className}`}>{note.text}</div>
+          <div className={`text-xs font-medium ${PRICE_NOTE.className}`}>{PRICE_NOTE.text}</div>
         </div>
         {best ? (
-          <button onClick={choose} className="h-11 px-[18px] rounded-full bg-brand text-white text-sm font-bold">
-            Choose
+          <button
+            onClick={choose}
+            disabled={choosing}
+            className="h-11 px-[18px] rounded-full bg-brand text-white text-sm font-bold disabled:opacity-60"
+          >
+            {choosing ? 'Choosing…' : 'Choose'}
           </button>
         ) : (
           <button onClick={view} className="h-11 px-[18px] rounded-full bg-panel-2 text-ink text-sm font-bold">
@@ -119,6 +137,7 @@ function OfferCard({ offer, best }: { offer: MatchCandidate; best: boolean }) {
           </button>
         )}
       </div>
+      {error && <p aria-live="polite" className="text-red-600 text-xs mt-2">{error}</p>}
     </div>
   );
 }

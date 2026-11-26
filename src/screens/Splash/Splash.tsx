@@ -2,19 +2,32 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
+import { readOnboardingProgress } from '@/context/AuthSetupContext';
+
+// Maps a resumed pre-verification step to where to land. "verify" resumes to
+// "name" rather than the OTP screen itself — codes are short-lived and there's
+// no client-side resend-on-mount, so re-running register() (idempotent via the
+// existing AUTH_PHONE_TAKEN -> /welcome-back fallback) is the safer target.
+function resumePath(role: 'customer' | 'helper', step: 'phone' | 'name' | 'verify') {
+  const target = step === 'verify' ? 'name' : step;
+  return role === 'helper' ? `/helper/${target}` : `/${target}`;
+}
 
 export function Splash() {
   const navigate = useNavigate();
   const { isAuthenticated, role, lastKnownPhone } = useAuth();
 
   useEffect(() => {
+    const inProgress = isAuthenticated ? null : readOnboardingProgress();
     const destination = isAuthenticated
       ? role === 'helper'
         ? '/helper/home'
         : '/home'
-      : lastKnownPhone
-        ? '/welcome-back'
-        : '/choose-role';
+      : inProgress
+        ? resumePath(inProgress.role, inProgress.step)
+        : lastKnownPhone
+          ? '/welcome-back'
+          : '/choose-role';
     const t = setTimeout(() => navigate(destination), 1800);
     return () => clearTimeout(t);
   }, [navigate, isAuthenticated, role, lastKnownPhone]);

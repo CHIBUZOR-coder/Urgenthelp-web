@@ -1,0 +1,372 @@
+# UrgentHelp Web — Progress
+
+Last updated: 2026-11-23 (session 3)
+Backend Swagger: https://34.255.6.62.sslip.io/docs (OpenAPI: https://34.255.6.62.sslip.io/openapi.json)
+
+## 1. What this project is
+
+A React + TypeScript + Vite SPA (Tailwind, `react-router-dom`) implementing the UrgentHelp
+customer + helper app as a Figma-accurate prototype. ~100 screens exist under `src/screens`
+(auth, customer request flow, account, helper flow). State is split across several React
+Contexts (`AuthContext`, `AuthSetupContext`, `BookingRequestContext`, `HelperJobContext`).
+
+## 2. Backend integration status
+
+All HTTP calls go through `src/lib/api.ts` (single `request()` wrapper: timeout, error
+normalization into `ApiError`, auth header injection, console logging of each call).
+
+### Wired to the real backend (consumed and used in live screens)
+
+**Auth** — `src/context/AuthContext.tsx` + `src/screens/auth/*`, `src/screens/helper/Helper{Phone,Name,VerifyCode}.tsx`
+- `POST /api/v1/auth/phone/check` — used on `Phone.tsx` / `HelperPhone.tsx` to branch new vs returning user
+- `POST /api/v1/auth/otp/send`, `POST /api/v1/auth/otp/verify` — `VerifyCode.tsx` / `HelperVerifyCode.tsx`
+- `POST /api/v1/auth/register` — signup (`YourName.tsx` / `HelperName.tsx` flow)
+- `POST /api/v1/auth/login` — `ReturningUser.tsx`
+- `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout` — token lifecycle in `AuthContext`
+- `POST /api/v1/auth/password/forgot`, `POST /api/v1/auth/password/reset` — `ForgotPassword.tsx`
+
+**Users** — `AuthContext.tsx`, `screens/account/*`, `screens/helper/HelperVerifyIdentity.tsx`
+- `GET /api/v1/users/me` — profile is now fetched from the API and is the source of truth (`AuthContext` refetches whenever the access token changes)
+- `PUT /api/v1/users/me` — `PersonalInfo.tsx` edits; also now used by `YourAddress.tsx`
+  (customer onboarding) and `HelperAreaHours.tsx` (helper onboarding, saves the work-area
+  text as `address`) — see "2026-11-23 session" below
+- `POST /api/v1/users/me/photo` — `EditableAvatar.tsx` upload; also now used by
+  `HelperSelfie.tsx` (helper onboarding selfie step)
+- `POST /api/v1/users/me/email`, `POST /api/v1/users/me/email/verify` — `VerifyEmail.tsx`
+- `POST /api/v1/users/verify-identity` — `HelperVerifyIdentity.tsx`
+
+**Categories** — `src/screens/helper/HelperServices.tsx`
+
+- `GET /api/v1/categories` — helper onboarding "What do you offer?" step now fetches real
+  categories instead of a hardcoded 5-item list.
+
+**Helpers** — `src/screens/helper/HelperServices.tsx`, `HelperAreaHours.tsx`
+
+- `PUT /api/v1/helpers/me` — helper onboarding now persists `category_ids` (from the
+  Services step) and `service_radius_km` + `availability_schedule` (from the Area & Hours
+  step).
+- `GET /api/v1/helpers/me` — not yet consumed (see below).
+
+That's everything currently implemented in `api.ts` — 18 of the ~24 real (non-placeholder)
+backend endpoints.
+
+### 2026-11-23 session — helper onboarding wiring
+
+Previously, nothing in the helper onboarding flow (`/helper/services` → `/helper/area-hours`
+→ `/helper/verify-identity` → `/helper/selfie`) persisted anything beyond phone/OTP/register.
+Fixed in this session:
+
+- `HelperJobContext.tsx` — `services: string[]` (hardcoded labels) replaced with
+  `categories: Category[]` (real category objects w/ backend UUIDs); `toggleService` renamed
+  `toggleCategory`.
+- `HelperServices.tsx` — fetches `GET /api/v1/categories` on mount; "Continue" saves the
+  selection via `PUT /api/v1/helpers/me { category_ids }`.
+- `HelperAreaHours.tsx` — "Continue" saves `service_radius_km` + a generated
+  `availability_schedule` (defaults every selected day to 08:00–18:00 — the UI only has
+  day toggles, no per-day time picker yet) via `PUT /api/v1/helpers/me`, **and** saves the
+  "Where do you work?" text as the user's `address` via `PUT /api/v1/users/me` (confirmed
+  from the schema that address/lat/lng live on the User record, not the helper profile —
+  `helpers/me` only owns `nearest_landmark`, `address_type`, `bio`, `service_radius_km`,
+  `is_available`, `availability_schedule`, `certifications`, `category_ids`).
+- `YourAddress.tsx` (customer onboarding) — "Save address" now calls
+  `updateProfile({ address, latitude, longitude })`; "Use my location" captures real
+  `navigator.geolocation` coordinates instead of just toggling a spinner.
+- `HelperSelfie.tsx` — removed the fake 900ms "Checking…" timeout; now actually calls
+  `uploadProfilePhoto()` and only advances on a real success response.
+- `api.ts` additions: `Category`, `HelperProfile`, `UpdateHelperProfilePayload` types +
+  `getCategories()`, `getHelperMe()`, `updateHelperMe()`.
+- Deliberately left alone: `HelperPayout.tsx` (no backend endpoint exists — Wallet/Payments
+  are still placeholder routers) and `HelperUnderReview.tsx` (still a timed fake; wiring it
+  to real status would mean polling `helpers/me`/`users/me`, treated as a separate task).
+- Verified: `tsc --noEmit` clean, `vite build` clean. Not yet verified: a live click-through
+  of the helper onboarding flow against the real backend (see Manual API test log below —
+  testing so far has covered the customer flow, not helper).
+
+### Backend has the endpoint, but the frontend still uses mock data (not wired yet)
+
+- `GET /api/v1/helpers/me` — no screen reads a helper's own full profile back (e.g. to
+  pre-fill onboarding fields on return, or to drive `HelperUnderReview.tsx`'s real status).
+- `GET /api/v1/helpers/nearby` — customer "finding helpers" / offers flow
+  (`FindingHelpers.tsx`, `Offers.tsx`, `HelperProfile.tsx`) is driven entirely by
+  `src/mocks/helperOffers.ts` / `helperProfile.ts`.
+- `GET /api/v1/notifications/preferences`, `PUT /api/v1/notifications/preferences` — no
+  settings screen consumes this yet (the existing `Notifications.tsx` is a notification
+  *feed*, backed by `src/mocks/notifications.ts`; there's no feed endpoint on the backend,
+  so that screen is a separate concern from this preferences endpoint).
+- `GET /api/v1/categories` for the **customer** catalog pickers (Home, Job details) — these
+  still read the hardcoded `src/data/catalog.ts`. (The helper-onboarding "Services" screen
+  above now uses the real endpoint; the customer-facing catalog does not yet.)
+
+### Backend not ready yet (declared but placeholder-only in the swagger doc)
+
+These tags exist in the OpenAPI doc but only expose a stub `GET /…/` with no real behavior,
+so nothing to consume yet — all current screens in these areas are intentionally mock-driven:
+- **Bookings** (`GET /api/v1/bookings/`) → everything in `src/screens/request/*` (WhenAndWhere,
+  FairPrice, Offers, Tracking, JobInProgress, JobDone, ReviewAndPay, RateHelper, CancelBooking…)
+  and `src/screens/account/Bookings.tsx` runs on `src/mocks/booking.ts` / `bookings.ts`.
+- **Payments** (`GET /api/v1/payments/`) → `PayWithCash.tsx`, `PaymentFailed.tsx`,
+  `ConfirmCashPaid.tsx`, `ReviewAndPay.tsx` are mock/local only.
+- **Wallet** (`GET /api/v1/wallet/`) → `Wallet.tsx`, `HelperEarnings.tsx`, `HelperWithdraw.tsx`,
+  `HelperPayout.tsx` use `src/mocks/wallet.ts` / `helperEarnings.ts`.
+- **Messaging** (`GET /api/v1/messages/`) → `Chat.tsx`, `HelperChat.tsx`, `HelperMessages.tsx`
+  use `src/mocks/chat.ts` / `helperMessages.ts`.
+- **Reviews** (`GET /api/v1/reviews/`) → `RateHelper.tsx` is local-only.
+- **Admin** (`GET /api/v1/admin/`) → nothing built client-side (no admin UI exists in this repo).
+
+### Loose end worth confirming with backend
+
+`auth/email/send` and `auth/email/verify` exist in the Auth tag of the swagger doc, separate
+from `users/me/email` and `users/me/email/verify` (Users tag), which are the ones already
+wired. Unclear whether the `auth/*` pair is a pre-login email-verification flow (e.g. for
+signup) that the frontend hasn't needed yet, or a duplicate/legacy path. Worth a quick check
+with the backend dev before building anything against it.
+
+## 3. Manual API test log (against the live backend, this session)
+
+We're walking through every consumed endpoint by hand in dependency order: user tests a
+step in the browser (http://localhost:5173, dev server via `npm run dev`), reports the
+result, errors get fixed or flagged for the backend dev. Console logs every call as
+`[UrgentHelp API] → / ←` (method, path, status, body) via `src/lib/api.ts`'s `request()`.
+
+Confirmed working so far (customer flow only — helper flow not yet manually tested):
+
+1. ✅ `POST /api/v1/auth/phone/check` — `Phone.tsx`
+2. ✅ `POST /api/v1/auth/register` — `YourName.tsx`
+3. ✅ `POST /api/v1/auth/otp/send` — fired on landing on `VerifyCode.tsx`
+4. ✅ `POST /api/v1/auth/otp/verify` — `VerifyCode.tsx`, sets tokens
+5. ✅ `GET /api/v1/users/me` — auto-fetched by `AuthContext` right after tokens are set
+
+Not yet tested: `PUT /api/v1/users/me` (next up — the `YourAddress.tsx` save-address step),
+`POST /api/v1/users/me/photo`, `POST /api/v1/users/verify-identity`, `GET
+/api/v1/categories`, `PUT /api/v1/helpers/me`, `POST /api/v1/auth/login`, `POST
+/api/v1/auth/refresh`/`logout`, `POST /api/v1/auth/password/forgot`/`reset`, `POST
+/api/v1/users/me/email`/`email/verify`. The full helper onboarding path (phone → name →
+verify → services → area-hours → verify-identity → selfie) built in the 2026-11-23 session
+above has had no live click-through yet — flagged above as a known gap.
+
+## 4. UX spine ready for implementation — Profile & Personal Info
+
+Sally (`bmad-agent-ux-designer` → `bmad-ux`) finished a design pass on the profile screens
+(triggered by the same gaps logged above: hardcoded helper stats, stale-name priority,
+missing helper address row). Spines are `status: final` at
+`_bmad-output/planning-artifacts/ux-designs/ux-Urgenthelp-web-2026-11-23/` (`DESIGN.md`,
+`EXPERIENCE.md`, mock at `mockups/key-helper-profile.html`). Scope: `Account.tsx`,
+`PersonalInfo.tsx`, `HelperProfilePage.tsx`, `HelperPersonalInfo.tsx`.
+
+What the spec calls for, concretely:
+- **Verification strip** (new) — 3 chips (Phone/Email/ID) on the helper hub, 2 (Phone/Email)
+  on the customer hub, each a direct read of `is_phone_verified`/`email_verified_at`/
+  `is_id_verified` — replaces the current unconditional `BadgeCheck` next to every name.
+- **Real helper stats** (new consumption of `GET /api/v1/helpers/me`, unused anywhere today)
+  — Rating (`avg_rating`), Jobs done (`completed_jobs_count`), **Trust score**
+  (`trust_score`) replacing the fabricated "98% on time". `trust_score`'s scale is
+  undocumented in the OpenAPI schema — spec renders it as a bare labelled number pending
+  backend confirmation, not a meter/percentage.
+- **Services summary** (new) — read-only chips of `HelperProfile.categories` on the helper
+  hub, tapping through to the existing `/helper/services` to edit.
+- **`Account.tsx` name-source fix** — `profile.full_name` must win over local
+  `AuthSetupContext` values, not the reverse.
+- **`HelperPersonalInfo.tsx` additions** — Address row (currently missing entirely, same
+  `updateProfile({ address })` write path customer `PersonalInfo.tsx` already uses) and a
+  Bio row (`HelperProfile.bio`, no write path exists yet either).
+- Formalizes `success`/`warning` as the verification-state colors — both already exist in
+  `tailwind.config.ts` (`#16A34A`/`#F59E0B`) but `HelperVerifyIdentity.tsx`/`Account.tsx`
+  currently bypass them with raw `emerald-*`/`amber-*` Tailwind classes; flagged a contrast
+  fix needed on the warning chip before ship (`#F59E0B` on `#FFF8EB` ≈ 2.9:1, below AA).
+- Explicitly out of scope: `nearest_landmark`, `certifications`, `availability_schedule`
+  editors (no screen edits these anywhere, onboarding included — flagged `[NOTE FOR UX]` for
+  a future pass, not built here).
+
+**Status:** design complete, not yet implemented. Next: hand to `bmad-agent-dev` (Amelia) /
+`bmad-build`, or implement directly. Resume the manual API test log above (section 3)
+independently — it doesn't depend on this.
+
+## 4b. Onboarding navigation bugs fixed + resume-tracking added (2026-11-23, same day)
+
+Found while the user manually tested a fresh (localStorage-cleared) helper signup:
+clicking "I already applied" didn't log them in — it dropped them into the signup
+name/email/password form instead. Root cause was three separate bugs plus a missing
+feature, all fixed:
+
+- **`HelperOnboarding.tsx`** — "I already applied" was wired to `/helper/phone` (signup
+  entry) instead of `/welcome-back` (login) — the customer-side equivalent button was
+  already correct, this one just had the wrong destination.
+- **`HelperPhone.tsx`** — never called `checkPhone` at all; every number was treated as
+  new. Now checks, and on `is_registered` routes to `/welcome-back` with a notice (same
+  pattern `HelperName.tsx`/`YourName.tsx` already use for the `AUTH_PHONE_TAKEN` register
+  error).
+- **`Phone.tsx`** (customer) — did call `checkPhone`, but on `is_registered` just showed a
+  dead-end inline error with no way forward. Now redirects to `/welcome-back` the same way.
+- **`ReturningUser.tsx`** — resolved post-login role by guessing from locally-remembered
+  `lastKnownRole`, which is empty right after a storage clear — a helper logging in fresh
+  would silently land on `/home` (customer) instead of `/helper/home`, with nothing to
+  correct it later. Now calls `GET /api/v1/users/me` right after `login()` and routes off
+  the real `role` field instead of guessing.
+- **New: pre-verification onboarding resume.** `AuthSetupContext` now persists
+  `{ role, phone, step }` to `localStorage` (`urgenthelp.onboardingProgress`, 24h expiry)
+  whenever a user is on `/phone` → `/name` → `/verify` (or the helper twins) without tokens
+  yet. `Splash.tsx` checks this before falling back to `/choose-role`, so closing the tab
+  mid-signup resumes to the right screen instead of losing all progress and defaulting to
+  "new user." Cleared the moment OTP verification succeeds, since `AuthContext`'s own
+  persisted tokens/`lastKnownPhone` take over as the source of truth from that point.
+  Scope note (deliberate, user-confirmed): this only covers the **pre-verification** half.
+  A related gap was found but explicitly deferred — once a helper is authenticated,
+  `Splash.tsx` always routes straight to `/helper/home` with no check on whether they
+  actually finished services/area-hours/ID-verify/selfie/payout, so a helper who abandons
+  onboarding *after* verifying still skips straight to the home screen on return. Fixing
+  that properly means checking real `GET /helpers/me` completeness on load — bigger scope,
+  deferred to whenever helper-profile completeness is tackled next (ties into section 4's
+  UX spine, which already makes `GET /helpers/me` a first-class fetch).
+  Known limitation: resuming to `/name` doesn't restore the typed first/last name, email,
+  or password — only `phone`, `role`, and which screen to land on are persisted. Typed form
+  values were intentionally left out of scope to keep this change small.
+
+Verified: `tsc --noEmit` clean, `vite build` clean. Not yet manually re-tested against the
+live backend — the original repro (clear storage → helper "I already applied") is the next
+thing to re-try.
+
+## 5b. Bookings API went live — helper-side lifecycle wired (2026-11-23, session 3)
+
+The backend filled in the entire **Bookings** module (previously a placeholder) plus a new
+`GET /helpers/me/bookings` and fully-real Notifications preferences. 32 real endpoints now
+vs. 18 before. Full lifecycle: `POST /bookings` (create + price range) → `POST
+/bookings/{id}/match` (AI matching) → accept/decline → en-route → start → complete/cancel.
+
+**Scope decision (user-confirmed):** helper side first, customer side (booking creation,
+matching UI) is a separate later pass — `Offers.tsx`/`JobDetails.tsx`/etc. are **still
+mock-driven**, not touched this round.
+
+**Real model is simpler than the mocked UI assumed** — three concrete mismatches found:
+- No per-helper price negotiation anywhere in the schema. Price is one range
+  (min/recommended/max) set once at booking creation; helpers accept/decline at that price,
+  they don't counter it.
+- No arrival-code verification. `POST .../start` takes no body at all —
+  `HelperStartCode.tsx`'s 4-digit code was explicitly a local demo fiction
+  (`DEMO_MASTER_CODE`), not backed by anything server-side.
+- `BookingResponse` has no customer name/avatar/distance fields — only `category_name`,
+  `address`, price fields, status. Helper-facing screens can't show "who" until/unless the
+  backend adds that.
+
+**User's calls on the mismatches:**
+- Counter-offer: implement what's real (accept/decline); **leave the "Send a counter-offer"
+  button in place** pointing at the existing local-only `HelperCounterOffer.tsx` →
+  `HelperOfferSent.tsx` sub-flow — it has no effect on the real booking, kept as-is since the
+  backend may add price negotiation later.
+- Start code: **dropped entirely** from the real path. `HelperNavigate.tsx`'s "I've arrived"
+  now calls `POST .../start` directly; `HelperStartCode.tsx` itself is untouched but
+  unreachable from the real flow.
+- Testing: **held off** — no real booking exists yet to test accept/decline/en-route/
+  start/complete against (customer side doesn't create any), and the user chose to wait for
+  the backend/customer-side rather than have a throwaway test booking created via curl.
+  **None of this has been click-tested against the live API yet.**
+
+**What changed:**
+- `api.ts` — added `BookingStatus`, `BookingOfferSummary`, `BookingResponse`,
+  `PaginatedBookingsResponse`, `GetBookingsParams` types + `getHelperBookings`, `getBooking`,
+  `acceptBooking`, `declineBooking`, `markBookingEnRoute`, `startBooking`, `completeBooking`.
+  Customer-side functions (`createBooking`, `matchBooking`, `selectHelper`, customer
+  `getBookings`, `cancelBooking`) intentionally **not** added yet — next pass.
+- `router.tsx` — `job-request`, `job-won`, `navigate`, `job-in-progress`, `job-done` now take
+  a `:bookingId` param (with bookingId-less fallback routes kept for the orphaned
+  counter-offer sub-flow, so that still-reachable dead-end doesn't 404).
+- `HelperHome.tsx` — "New job nearby" card now fetches real `matched`-status bookings
+  (`GET /helpers/me/bookings?status=matched`) instead of a hardcoded mock; shows category +
+  address + recommended price (no customer name/avatar — not in the schema); hides itself
+  entirely when there's no pending offer rather than showing fake data.
+- `HelperJobs.tsx` — Upcoming/History tabs now read real bookings, bucketed client-side by
+  status (the endpoint's `status` filter is single-value, not a list, so can't fetch "any of
+  these 3 statuses" in one call).
+- `HelperJobRequest.tsx` — fetches the real booking by route param; Accept/Decline call the
+  real endpoints. `[ASSUMPTION]` unconfirmed: assumes `booking.helper_id` is the helper's
+  **user id** (matching `customer_id`'s convention), used to detect whether this helper's
+  accept actually won (offers are first-accepted-wins per the `pending/accepted/declined/
+  superseded/expired` offer-status enum) vs. lost to a faster candidate.
+- `HelperJobWon.tsx` → `HelperNavigate.tsx` (fires `en-route` on mount) → `HelperJobInProgress.tsx`
+  ("Mark job as done" calls `complete`) → `HelperJobDone.tsx` (wrap-up only — `complete`
+  already fired in the previous screen; no second API call, no fake submit delay). All now
+  fetch/display the real booking via route param instead of the `CURRENT_JOB`/`JOB_HISTORY`
+  mocks in `src/mocks/helperJobs.ts` (mocks file itself left in place, just unused by these
+  screens now).
+- Dropped the fake task-checklist gate on `HelperJobInProgress.tsx` (5 hardcoded cleaning
+  tasks with no backend representation, previously blocking the real "mark done" action
+  behind fake checkboxes) — same "skip what the backend doesn't have" call as start-code.
+
+Verified: `tsc --noEmit` clean, `vite build` clean. **Not manually tested** — per the user's
+choice above, this waits for a real booking to exist.
+
+## 5c. Customer-side booking flow wired (2026-11-23, session 3, continued)
+
+Customer half of the same Bookings feature, under an explicit **"don't change the UI"**
+constraint — every screen below keeps its existing layout/components; only data sources and
+submit handlers changed. `tsc --noEmit` and `vite build` both clean. **Not manually
+tested** — same reason as the helper side: nothing has clicked through this live yet.
+
+- `api.ts` — added customer-side types/functions: `PriceRange`, `CreateBookingRequest`,
+  `CreateBookingResponse`, `MatchCandidateSchema`, `MatchBookingResponse` + `createBooking`,
+  `getCustomerBookings`, `matchBooking`, `selectHelper`, `cancelBooking`.
+- `src/lib/candidates.ts` (new) — `toMatchCandidate()` maps the real `MatchCandidateSchema`
+  onto the app's existing local `MatchCandidate` type so `OfferCard`/`HelperProfile` needed no
+  structural changes. Honest placeholders for fields the backend doesn't return:
+  `eta_minutes` (derived from `distance_km`, ~3 min/km), `years_experience` (0 — not actually
+  rendered anywhere), `price_quote` (the booking's one shared `recommended_price` — **every
+  candidate shows the identical price**, since there's no per-helper pricing in the schema).
+- `BookingRequestContext.tsx` — added `bookingId`, `priceRange`, `candidates` + setters.
+- `WhenAndWhere.tsx` — "See fair price" now really creates the booking
+  (`POST /api/v1/bookings`): category is hardcoded to "Cleaning" (every `Home.tsx` service
+  tile links into this same permanently-cleaning-flavored screen, so that's the only category
+  the fixed UI actually describes); address/lat/lng come from `profile.address` (swapped into
+  the existing static text slot); the rich JobDetails picker (clean type/bedrooms/bathrooms/
+  extras) gets folded into the `notes` field, since `CreateBookingRequest` has no structured
+  fields for any of it; `urgency` ← asap/schedule toggle; `duration_hours` ← a fixed per-clean-
+  type estimate (no UI control for this exists).
+- `FairPrice.tsx` — real min/recommended/max from context instead of hardcoded ₦18k–24k; the
+  meter bar's outer-bound labels scale proportionally rather than showing fixed ₦14k/₦28k.
+- `FindingHelpers.tsx` — replaced the fixed 2.6s fake timer with a real
+  `POST /bookings/{id}/match` (manual mode) call; navigates to `/request/no-helpers` on empty
+  candidates or failure instead of always proceeding to Offers. "Cancel request" now actually
+  calls `cancelBooking`.
+- `Offers.tsx` / `HelperProfile.tsx` — render real `candidates` from context instead of the
+  `HELPER_OFFERS`/`findHelperProfile` mocks; "Choose"/"Send counter-offer"-equivalent now calls
+  `POST /bookings/{id}/select-helper` for real. `HelperProfile.tsx` needed more structural
+  simplification than the others, flagged explicitly since it goes beyond a pure data swap:
+  dropped the bio paragraph, the Reviews section, and the 4-item "verification checks" list
+  (no backend data for any of them), and the stat grid shrank from 3 columns to 2 (rating,
+  jobs done — dropped "on time %", same field-absence as the earlier helper-profile UX work).
+  The fake "offers held for 9:52" countdown text was also dropped (not backed by a real timer).
+- `ReviewAndPay.tsx` / `BookingConfirmed.tsx` — real address swapped into the existing slots;
+  `BookingConfirmed.tsx`'s "you'll get a 4-digit start code" copy was flatly wrong once we
+  dropped that fake feature from the helper side, so it's now "will message you once they're
+  on the way" instead.
+- Deliberately **not wired**: actual payment (`ReviewAndPay.tsx`'s "Pay" button stays mocked —
+  Payments is still a backend stub), and `JobDetails.tsx` itself needed no changes (it already
+  just writes into shared context; the category/notes logic lives in `WhenAndWhere.tsx`).
+
+**Known limitation worth flagging to the backend dev:** every "Cleaning" booking ever created
+through this UI uses the same category regardless of which Home.tsx tile was tapped — a real
+category picker is the eventual fix, deferred since it would mean adding a new screen.
+
+- `Bookings.tsx` (account booking history) — same treatment as `HelperJobs.tsx`: wired to
+  `getCustomerBookings`, bucketed client-side into Upcoming/Past (no multi-status filter on
+  the endpoint). No helper avatar/name shown (not on `BookingResponse`) — shows category,
+  address, and date instead.
+
+## 5d. Backend gap flagged, not built — scheduled-time conflict tags
+
+User asked for an "already booked" tag on `WhenAndWhere.tsx`'s time-of-day list, so customers
+can see which slots are taken (their own bookings, at minimum) before picking one. Checked the
+schema: **there is no structured date/time field anywhere in the Bookings API** —
+`CreateBookingRequest`/`BookingResponse` only have `created_at`/`updated_at` (record
+timestamps) and `duration_hours`. The date/time a customer picks currently has nowhere real to
+go (it's folded into free-text `notes`, per 5c above), so there's no queryable data to check
+slots against — building this now would mean faking it, which was rejected. Drafted a backend
+ask (adding a `scheduled_at`-style field to both the request and response, and ideally
+filterable on `GET /bookings`) and handed it to the user to pass along. **Not built.** Revisit
+once that field exists.
+
+## 6. Known rough edges in the current integration
+
+- `AuthContext` silently swallows a failed `getMe()` refetch and keeps showing cached
+  display values — fine for resilience, but means a stale/broken profile can go unnoticed.
+- `generatePassword()` in `api.ts` auto-generates a password client-side during signup
+  (no password field in the signup UI) — confirm this matches the backend's intended auth
+  model long-term rather than being a placeholder.

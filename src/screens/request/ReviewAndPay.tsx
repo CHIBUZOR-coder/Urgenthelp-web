@@ -4,6 +4,7 @@ import { CreditCard, Wallet, Banknote, ShieldCheck, Lock } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
+import { useAuth } from '@/context/AuthContext';
 
 function StepHeader() {
   const navigate = useNavigate();
@@ -25,6 +26,7 @@ function StepHeader() {
 export function ReviewAndPay() {
   const navigate = useNavigate();
   const { selectedHelper, selectedDate, selectedTime, setPaymentMethod } = useBookingRequest();
+  const { profile } = useAuth();
   const [method, setMethod] = useState<'card' | 'wallet'>('card');
   const [paying, setPaying] = useState(false);
 
@@ -50,7 +52,7 @@ export function ReviewAndPay() {
             <div className="text-ink-soft text-sm mt-0.5">
               {selectedDate || 'Sat 4 Oct'} · {selectedTime || '9:00 AM'} · about 4 hrs
             </div>
-            <div className="text-ink-soft text-sm">12 Admiralty Way, Lekki Phase 1</div>
+            <div className="text-ink-soft text-sm">{profile?.address || '12 Admiralty Way, Lekki Phase 1'}</div>
           </div>
         </div>
 

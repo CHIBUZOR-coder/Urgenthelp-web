@@ -5,12 +5,14 @@ import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
+import { useAuthSetup } from '@/context/AuthSetupContext';
 import { verifyOtp, toApiPhone, maskPhone, ApiError } from '@/lib/api';
 
 export function HelperVerifyCode() {
   const navigate = useNavigate();
   const { phone, displayName } = useHelperJob();
   const { setTokens } = useAuth();
+  const { setStep } = useAuthSetup();
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +23,11 @@ export function HelperVerifyCode() {
     if (!phone) navigate('/helper/phone', { replace: true });
   }, [phone, navigate]);
 
+  useEffect(() => {
+    setStep('verify');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function submit() {
     if (!complete || verifying) return;
     setError(null);
@@ -28,6 +35,7 @@ export function HelperVerifyCode() {
     try {
       const tokens = await verifyOtp(toApiPhone(phone), digits.join(''));
       setTokens(tokens, 'helper', phone, displayName);
+      setStep(null); // account is verified now — AuthContext's own persistence takes over
       navigate('/helper/services');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not verify code. Please try again.');

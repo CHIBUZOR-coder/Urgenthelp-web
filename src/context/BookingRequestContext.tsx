@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { MatchCandidate } from '@/types';
+import type { PriceRange } from '@/lib/api';
 
 export type CleanType = 'standard' | 'deep' | 'move';
 
@@ -17,6 +18,11 @@ interface BookingRequestState {
   repeatBooking: boolean;
   selectedHelper: MatchCandidate | null;
   paymentMethod: PaymentMethod;
+  // Real backend state for the booking created via POST /api/v1/bookings —
+  // null until WhenAndWhere's submit creates it.
+  bookingId: string | null;
+  priceRange: PriceRange | null;
+  candidates: MatchCandidate[];
 }
 
 interface BookingRequestContextValue extends BookingRequestState {
@@ -24,6 +30,8 @@ interface BookingRequestContextValue extends BookingRequestState {
   setSchedule: (fields: Partial<Pick<BookingRequestState, 'when' | 'selectedDate' | 'selectedTime' | 'repeatBooking'>>) => void;
   selectHelper: (helper: MatchCandidate) => void;
   setPaymentMethod: (method: PaymentMethod) => void;
+  setBooking: (bookingId: string, priceRange: PriceRange) => void;
+  setCandidates: (candidates: MatchCandidate[]) => void;
   reset: () => void;
 }
 
@@ -39,6 +47,9 @@ const initialState: BookingRequestState = {
   repeatBooking: false,
   selectedHelper: null,
   paymentMethod: 'card',
+  bookingId: null,
+  priceRange: null,
+  candidates: [],
 };
 
 const BookingRequestContext = createContext<BookingRequestContextValue | null>(null);
@@ -52,6 +63,8 @@ export function BookingRequestProvider({ children }: { children: ReactNode }) {
     setSchedule: (fields) => setState((s) => ({ ...s, ...fields })),
     selectHelper: (selectedHelper) => setState((s) => ({ ...s, selectedHelper })),
     setPaymentMethod: (paymentMethod) => setState((s) => ({ ...s, paymentMethod })),
+    setBooking: (bookingId, priceRange) => setState((s) => ({ ...s, bookingId, priceRange })),
+    setCandidates: (candidates) => setState((s) => ({ ...s, candidates })),
     reset: () => setState(initialState),
   };
 

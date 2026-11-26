@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Key screen — /helper/profile</title>
+<style>
+/*
+  Governing spine sections:
+  - DESIGN.md: Colors (success/warning formalized), Typography (stat-value, h1-page), Shapes, Components
+    (profile-header-card, verification-chip, stat-tile, service-chip, skeleton-block, menu-row)
+  - EXPERIENCE.md: Component Patterns (Profile header card, Verification strip, Stat tile row, Services summary),
+    State Patterns (Verification chip — Verified / Action needed, Stats loading / loaded / failed, Trust score scale [ASSUMPTION])
+  Two states shown side by side: "fully verified, stats loaded" (left, Flow 1 — Chidinma) and
+  "ID action-needed, stats still loading" (right, Flow 2 — Amara, mid-fetch).
+  No JS, no network fonts — system-ui stack stands in for Outfit / Plus Jakarta Sans per DESIGN.md typography tokens.
+*/
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #e9eaec;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  padding: 40px;
+  display: flex;
+  gap: 48px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.caption { font-size: 13px; color: #5B616E; margin-bottom: 10px; font-weight: 600; }
+.col { display: flex; flex-direction: column; }
+.frame {
+  width: 390px;
+  min-height: 780px;
+  background: #F5F6F8;
+  border-radius: 40px;
+  border: 10px solid #16181D;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 60px -12px rgba(22,24,29,.25);
+}
+.screen { flex: 1; display: flex; flex-direction: column; }
+.body { padding: 20px 20px 24px; flex: 1; display: flex; flex-direction: column; }
+h1 { font-size: 22px; font-weight: 600; color: #16181D; }
+
+/* Profile header card */
+.header-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #FFFFFF;
+  border: 1px solid #E7E9ED;
+  border-radius: 20px;
+  padding: 16px;
+  margin-top: 16px;
+}
+.avatar {
+  width: 56px; height: 56px; border-radius: 999px;
+  background: #ECEEF1 url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%239AA0AC"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.5-7 8-7s8 3 8 7"/></svg>') center/60% no-repeat;
+  flex-shrink: 0;
+}
+.header-info { flex: 1; min-width: 0; }
+.name-row { display: flex; align-items: center; gap: 6px; }
+.name { font-weight: 600; color: #16181D; font-size: 16px; }
+.badge-check { color: #16A34A; font-size: 14px; }
+.phone { color: #5B616E; font-size: 14px; margin-top: 2px; }
+
+/* Verification strip */
+.verify-strip { display: flex; gap: 8px; margin-top: 16px; }
+.chip {
+  flex: 1;
+  height: 44px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.chip.verified { background: #F0FDF4; color: #16A34A; }
+.chip.action { background: #FFF8EB; color: #92400E; }
+.chip-icon { font-size: 13px; }
+
+/* Stat tiles */
+.stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 16px; }
+.stat-tile {
+  background: #FFFFFF; border: 1px solid #E7E9ED; border-radius: 20px;
+  padding: 14px 4px; text-align: center;
+}
+.stat-value { font-size: 20px; font-weight: 600; color: #16181D; }
+.stat-label { font-size: 12px; color: #5B616E; margin-top: 2px; }
+.skeleton {
+  background: #ECEEF1; border-radius: 20px; height: 68px;
+  position: relative; overflow: hidden;
+}
+.skeleton::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
+  animation: pulse 1.5s infinite;
+}
+@keyframes pulse { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+
+/* Services summary */
+.services-card {
+  background: #FFFFFF; border: 1px solid #E7E9ED; border-radius: 20px;
+  padding: 14px 16px; margin-top: 12px;
+}
+.services-label { font-size: 12px; font-weight: 600; color: #9AA0AC; text-transform: uppercase; letter-spacing: 0.02em; }
+.service-chips { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.service-chip {
+  height: 32px; padding: 0 14px; border-radius: 999px;
+  background: #EDF2FC; color: #1E4BB8; font-size: 13px; font-weight: 600;
+  display: flex; align-items: center;
+}
+.services-skeleton { height: 32px; width: 70%; margin-top: 8px; }
+
+/* Menu rows */
+.menu-card {
+  background: #FFFFFF; border: 1px solid #E7E9ED; border-radius: 20px;
+  margin-top: 20px; overflow: hidden;
+}
+.menu-row {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+  border-bottom: 1px solid #E7E9ED; font-size: 15px; color: #16181D; font-weight: 500;
+}
+.menu-row:last-child { border-bottom: none; }
+.menu-icon {
+  width: 36px; height: 36px; border-radius: 999px; background: #ECEEF1;
+  display: flex; align-items: center; justify-content: center; font-size: 15px; color: #5B616E; flex-shrink: 0;
+}
+.menu-chevron { margin-left: auto; color: #9AA0AC; }
+</style>
+</head>
+<body>
+
+<div class="col">
+  <div class="caption">Flow 1 — Chidinma, fully verified, stats loaded</div>
+  <div class="frame">
+    <div class="screen">
+      <div class="body">
+        <h1>Profile</h1>
+
+        <div class="header-card">
+          <div class="avatar"></div>
+          <div class="header-info">
+            <div class="name-row">
+              <span class="name">Chidinma Okafor</span>
+              <span class="badge-check">&#10003;</span>
+            </div>
+            <div class="phone">+234 8012345678</div>
+          </div>
+        </div>
+
+        <div class="verify-strip">
+          <div class="chip verified"><span class="chip-icon">&#10003;</span> Phone</div>
+          <div class="chip verified"><span class="chip-icon">&#10003;</span> Email</div>
+          <div class="chip verified"><span class="chip-icon">&#10003;</span> ID</div>
+        </div>
+
+        <div class="stats">
+          <div class="stat-tile"><div class="stat-value">4.8</div><div class="stat-label">Rating</div></div>
+          <div class="stat-tile"><div class="stat-value">37</div><div class="stat-label">Jobs done</div></div>
+          <div class="stat-tile"><div class="stat-value">82</div><div class="stat-label">Trust score</div></div>
+        </div>
+
+        <div class="services-card">
+          <div class="services-label">Services</div>
+          <div class="service-chips">
+            <div class="service-chip">Cleaning</div>
+            <div class="service-chip">Laundry</div>
+          </div>
+        </div>
+
+        <div class="menu-card">
+          <div class="menu-row"><span class="menu-icon">&#9432;</span> Personal info <span class="menu-chevron">&#8250;</span></div>
+          <div class="menu-row"><span class="menu-icon">&#128205;</span> Area and hours <span class="menu-chevron">&#8250;</span></div>
+          <div class="menu-row"><span class="menu-icon">&#127974;</span> Payout account <span class="menu-chevron">&#8250;</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="col">
+  <div class="caption">Flow 2 — Amara, ID action-needed, stats mid-fetch</div>
+  <div class="frame">
+    <div class="screen">
+      <div class="body">
+        <h1>Profile</h1>
+
+        <div class="header-card">
+          <div class="avatar"></div>
+          <div class="header-info">
+            <div class="name-row">
+              <span class="name">Amara Chukwu</span>
+              <!-- no aggregate badge: not every chip below is verified -->
+            </div>
+            <div class="phone">+234 8023456789</div>
+          </div>
+        </div>
+
+        <div class="verify-strip">
+          <div class="chip verified"><span class="chip-icon">&#10003;</span> Phone</div>
+          <div class="chip verified"><span class="chip-icon">&#10003;</span> Email</div>
+          <div class="chip action"><span class="chip-icon">&#9888;</span> ID</div>
+        </div>
+
+        <div class="stats">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
+
+        <div class="services-card">
+          <div class="services-label">Services</div>
+          <div class="skeleton services-skeleton"></div>
+        </div>
+
+        <div class="menu-card">
+          <div class="menu-row"><span class="menu-icon">&#9432;</span> Personal info <span class="menu-chevron">&#8250;</span></div>
+          <div class="menu-row"><span class="menu-icon">&#128205;</span> Area and hours <span class="menu-chevron">&#8250;</span></div>
+          <div class="menu-row"><span class="menu-icon">&#127974;</span> Payout account <span class="menu-chevron">&#8250;</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

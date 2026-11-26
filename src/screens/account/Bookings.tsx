@@ -3,30 +3,44 @@ import { useNavigate } from 'react-router-dom';
 import { Calendar, MapPin, ChevronRight } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
 import { Skeleton } from '@/components/Skeleton';
-import { BOOKINGS, type BookingListItem } from '@/mocks/bookings';
+import { useAuth } from '@/context/AuthContext';
+import { getCustomerBookings, ApiError, type BookingResponse, type BookingStatus } from '@/lib/api';
 
 const TABS = ['Upcoming', 'Past'] as const;
+const UPCOMING_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress'];
+const PAST_STATUSES: BookingStatus[] = ['completed', 'cancelled', 'disputed'];
 
-function statusBadge(status: BookingListItem['status']) {
-  if (status === 'upcoming') return { text: 'Confirmed', className: 'bg-emerald-50 text-emerald-700' };
+function statusBadge(status: BookingStatus) {
   if (status === 'completed') return { text: 'Completed', className: 'bg-panel-2 text-ink-soft' };
-  return { text: 'Cancelled', className: 'bg-rose-50 text-rose-700' };
+  if (status === 'cancelled' || status === 'disputed') return { text: 'Cancelled', className: 'bg-rose-50 text-rose-700' };
+  return { text: 'Confirmed', className: 'bg-success/10 text-success' };
 }
 
 export function Bookings() {
   const navigate = useNavigate();
+  const { accessToken } = useAuth();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Upcoming');
+  const [bookings, setBookings] = useState<BookingResponse[]>([]);
   const [loading, setLoading] = useState(true);
-  const items = BOOKINGS.filter((b) => (tab === 'Upcoming' ? b.status === 'upcoming' : b.status !== 'upcoming'));
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // TODO: replace with the real data fetch once Bookings pulls from the API instead of mocks.
-    const t = setTimeout(() => setLoading(false), 600);
-    return () => clearTimeout(t);
-  }, []);
+    if (!accessToken) return;
+    setLoading(true);
+    setError(null);
+    // Same constraint as HelperJobs.tsx — the status filter is single-value,
+    // not a list, so fetch unfiltered and bucket client-side.
+    getCustomerBookings({ page_size: 50 }, accessToken)
+      .then((res) => setBookings(res.items))
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load your bookings. Please try again.'))
+      .finally(() => setLoading(false));
+  }, [accessToken]);
 
-  function openBooking(b: BookingListItem) {
-    if (b.status === 'upcoming') navigate('/request/tracking');
+  const statuses = tab === 'Upcoming' ? UPCOMING_STATUSES : PAST_STATUSES;
+  const items = bookings.filter((b) => statuses.includes(b.status));
+
+  function openBooking(b: BookingResponse) {
+    if (UPCOMING_STATUSES.includes(b.status)) navigate('/request/tracking');
   }
 
   if (loading) {
@@ -65,55 +79,58 @@ export function Bookings() {
           ))}
         </div>
 
-        <div className="flex flex-col gap-3 mt-5">
-          {items.length === 0 && (
-            <p className="text-ink-soft text-sm">No {tab.toLowerCase()} bookings yet.</p>
-          )}
-          {items.map((b) => {
-            const badge = statusBadge(b.status);
-            return (
-              <div key={b.id} className="bg-panel border border-line rounded-card-lg p-4">
-                <button type="button" onClick={() => openBooking(b)} className="w-full text-left">
-                  <div className="flex items-center justify-between">
-                    <span className={`inline-flex items-center h-6 px-2 rounded-full text-xs font-medium ${badge.className}`}>
-                      {badge.text}
-                    </span>
-                    <span className="text-ink-faint text-xs">{b.id}</span>
-                  </div>
-                  <div className="flex items-center gap-3 mt-3">
-                    <img src={b.helperAvatar} alt="" className="w-12 h-12 rounded-full object-cover shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-ink text-base truncate">{b.serviceName}</div>
-                      <div className="text-ink-soft text-sm">{b.helperName}</div>
+        {error ? (
+          <p className="text-red-600 text-sm mt-5">{error}</p>
+        ) : (
+          <div className="flex flex-col gap-3 mt-5">
+            {items.length === 0 && (
+              <p className="text-ink-soft text-sm">No {tab.toLowerCase()} bookings yet.</p>
+            )}
+            {items.map((b) => {
+              const badge = statusBadge(b.status);
+              return (
+                <div key={b.id} className="bg-panel border border-line rounded-card-lg p-4">
+                  <button type="button" onClick={() => openBooking(b)} className="w-full text-left">
+                    <div className="flex items-center justify-between">
+                      <span className={`inline-flex items-center h-6 px-2 rounded-full text-xs font-medium ${badge.className}`}>
+                        {badge.text}
+                      </span>
+                      <span className="text-ink-faint text-xs">{b.id.slice(0, 8)}</span>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-ink-faint shrink-0" />
+                    <div className="mt-3">
+                      <div className="font-semibold text-ink text-base truncate">{b.category_name ?? 'Service request'}</div>
+                    </div>
+                    <div className="flex items-center gap-2 mt-3 text-ink-soft text-sm">
+                      <Calendar className="w-4 h-4 shrink-0" />
+                      {new Date(b.created_at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
+                    </div>
+                    <div className="flex items-center gap-2 mt-1.5 text-ink-soft text-sm">
+                      <MapPin className="w-4 h-4 shrink-0" />
+                      {b.address}
+                    </div>
+                  </button>
+                  <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
+                    {(b.agreed_price ?? b.recommended_price) != null && (
+                      <span className="font-display font-semibold text-base text-ink">
+                        ₦{(b.agreed_price ?? b.recommended_price)!.toLocaleString()}
+                      </span>
+                    )}
+                    {UPCOMING_STATUSES.includes(b.status) && (
+                      <button type="button" onClick={() => navigate('/request/cancel')} className="text-danger text-sm font-bold">
+                        Cancel
+                      </button>
+                    )}
+                    {b.status === 'completed' && (
+                      <button type="button" onClick={() => navigate('/request/job-details')} className="text-brand text-sm font-bold">
+                        Book again
+                      </button>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2 mt-3 text-ink-soft text-sm">
-                    <Calendar className="w-4 h-4 shrink-0" />
-                    {b.when}
-                  </div>
-                  <div className="flex items-center gap-2 mt-1.5 text-ink-soft text-sm">
-                    <MapPin className="w-4 h-4 shrink-0" />
-                    {b.address}
-                  </div>
-                </button>
-                <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
-                  <span className="font-display font-semibold text-base text-ink">₦{b.price.toLocaleString()}</span>
-                  {b.status === 'upcoming' && (
-                    <button type="button" onClick={() => navigate('/request/cancel')} className="text-danger text-sm font-bold">
-                      Cancel
-                    </button>
-                  )}
-                  {b.status === 'completed' && (
-                    <button type="button" onClick={() => navigate('/request/job-details')} className="text-brand text-sm font-bold">
-                      Book again
-                    </button>
-                  )}
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </AppShell>
   );

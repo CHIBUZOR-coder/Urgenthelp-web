@@ -9,7 +9,7 @@ import { register, toApiPhone, ApiError } from '@/lib/api';
 
 export function YourName() {
   const navigate = useNavigate();
-  const { phone, role, firstName, lastName, email, setNameFields, setNotice, setPhone } = useAuthSetup();
+  const { phone, role, firstName, lastName, email, setNameFields, setNotice, setPhone, setStep } = useAuthSetup();
   const [first, setFirst] = useState(firstName);
   const [last, setLast] = useState(lastName);
   const [mail, setMail] = useState(email);
@@ -23,6 +23,11 @@ export function YourName() {
   useEffect(() => {
     if (!phone) navigate('/phone', { replace: true });
   }, [phone, navigate]);
+
+  useEffect(() => {
+    setStep('name');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { FlowHeader } from '@/components/shell/FlowHeader';
@@ -9,10 +9,16 @@ import { checkPhone, toApiPhone, ApiError } from '@/lib/api';
 
 export function Phone() {
   const navigate = useNavigate();
-  const { phone, setPhone } = useAuthSetup();
+  const { phone, setPhone, setNotice, setRole, setStep } = useAuthSetup();
   const [value, setValue] = useState(phone);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRole('customer');
+    setStep('phone');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -21,7 +27,9 @@ export function Phone() {
     try {
       const { is_registered } = await checkPhone(toApiPhone(value));
       if (is_registered) {
-        setError('This phone number already has an account.');
+        setPhone(value);
+        setNotice('This phone number already has an account. Please log in instead.');
+        navigate('/welcome-back');
         return;
       }
       setPhone(value);

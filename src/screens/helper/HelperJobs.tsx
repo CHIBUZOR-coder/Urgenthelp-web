@@ -1,19 +1,43 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Calendar } from 'lucide-react';
 import { AppShell, HELPER_NAV_ITEMS } from '@/components/shell/AppShell';
-import { JOB_HISTORY, type JobHistoryItem } from '@/mocks/helperJobs';
+import { Spinner } from '@/components/Spinner';
+import { useAuth } from '@/context/AuthContext';
+import { getHelperBookings, ApiError, type BookingResponse, type BookingStatus } from '@/lib/api';
 
 const TABS = ['Upcoming', 'History'] as const;
+const UPCOMING_STATUSES: BookingStatus[] = ['accepted', 'en_route', 'in_progress'];
+const HISTORY_STATUSES: BookingStatus[] = ['completed', 'cancelled', 'disputed'];
 
-function statusBadge(status: JobHistoryItem['status']) {
-  if (status === 'upcoming') return { text: 'Confirmed', className: 'bg-emerald-50 text-emerald-700' };
+function statusBadge(status: BookingStatus) {
   if (status === 'completed') return { text: 'Completed', className: 'bg-panel-2 text-ink-soft' };
-  return { text: 'Declined', className: 'bg-rose-50 text-rose-700' };
+  if (status === 'cancelled' || status === 'disputed') return { text: 'Cancelled', className: 'bg-rose-50 text-rose-700' };
+  return { text: 'Confirmed', className: 'bg-success/10 text-success' };
 }
 
 export function HelperJobs() {
+  const { accessToken } = useAuth();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Upcoming');
-  const items = JOB_HISTORY.filter((j) => (tab === 'Upcoming' ? j.status === 'upcoming' : j.status !== 'upcoming'));
+  const [bookings, setBookings] = useState<BookingResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    setLoading(true);
+    setError(null);
+    // No multi-status filter on this endpoint — fetch a page unfiltered and
+    // bucket client-side. "requested"/"matched" (pending offers awaiting a
+    // response) are surfaced separately via the Home screen's job card, not
+    // listed here.
+    getHelperBookings({ page_size: 50 }, accessToken)
+      .then((res) => setBookings(res.items))
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load your jobs. Please try again.'))
+      .finally(() => setLoading(false));
+  }, [accessToken]);
+
+  const statuses = tab === 'Upcoming' ? UPCOMING_STATUSES : HISTORY_STATUSES;
+  const items = bookings.filter((b) => statuses.includes(b.status));
 
   return (
     <AppShell items={HELPER_NAV_ITEMS}>
@@ -33,29 +57,39 @@ export function HelperJobs() {
           ))}
         </div>
 
-        <div className="flex flex-col gap-3 mt-5">
-          {items.length === 0 && <p className="text-ink-soft text-sm">No {tab.toLowerCase()} jobs yet.</p>}
-          {items.map((j) => {
-            const badge = statusBadge(j.status);
-            return (
-              <div key={j.id} className="bg-panel border border-line rounded-card-lg p-4">
-                <div className="flex items-center justify-between">
-                  <span className={`inline-flex items-center h-6 px-2 rounded-full text-xs font-medium ${badge.className}`}>{badge.text}</span>
-                  <span className="text-ink-faint text-xs">{j.id}</span>
+        {loading ? (
+          <div className="flex justify-center py-10">
+            <Spinner className="w-5 h-5 text-brand" />
+          </div>
+        ) : error ? (
+          <p className="text-red-600 text-sm mt-5">{error}</p>
+        ) : (
+          <div className="flex flex-col gap-3 mt-5">
+            {items.length === 0 && <p className="text-ink-soft text-sm">No {tab.toLowerCase()} jobs yet.</p>}
+            {items.map((j) => {
+              const badge = statusBadge(j.status);
+              return (
+                <div key={j.id} className="bg-panel border border-line rounded-card-lg p-4">
+                  <div className="flex items-center justify-between">
+                    <span className={`inline-flex items-center h-6 px-2 rounded-full text-xs font-medium ${badge.className}`}>{badge.text}</span>
+                    <span className="text-ink-faint text-xs">{j.id.slice(0, 8)}</span>
+                  </div>
+                  <div className="font-semibold text-ink text-base mt-3">{j.category_name ?? 'Service request'}</div>
+                  <div className="text-ink-soft text-sm">{j.address}</div>
+                  <div className="flex items-center gap-2 mt-2 text-ink-soft text-sm">
+                    <Calendar className="w-4 h-4 shrink-0" />
+                    {new Date(j.created_at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
+                  </div>
+                  {j.agreed_price != null && (
+                    <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
+                      <span className="font-display font-semibold text-base text-ink">₦{j.agreed_price.toLocaleString()}</span>
+                    </div>
+                  )}
                 </div>
-                <div className="font-semibold text-ink text-base mt-3">{j.serviceName}</div>
-                <div className="text-ink-soft text-sm">{j.customerName}</div>
-                <div className="flex items-center gap-2 mt-2 text-ink-soft text-sm">
-                  <Calendar className="w-4 h-4 shrink-0" />
-                  {j.when}
-                </div>
-                <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
-                  <span className="font-display font-semibold text-base text-ink">₦{j.price.toLocaleString()}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </AppShell>
   );

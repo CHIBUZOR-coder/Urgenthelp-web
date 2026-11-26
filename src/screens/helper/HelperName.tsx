@@ -11,7 +11,7 @@ import { register, toApiPhone, ApiError } from '@/lib/api';
 export function HelperName() {
   const navigate = useNavigate();
   const { phone, displayName, setDisplayName } = useHelperJob();
-  const { role, setNotice, setPhone: setAuthPhone } = useAuthSetup();
+  const { role, setNotice, setPhone: setAuthPhone, setStep } = useAuthSetup();
   const [name, setName] = useState(displayName);
   const [mail, setMail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,6 +24,11 @@ export function HelperName() {
   useEffect(() => {
     if (!phone) navigate('/helper/phone', { replace: true });
   }, [phone, navigate]);
+
+  useEffect(() => {
+    setStep('name');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

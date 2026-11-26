@@ -1,10 +1,43 @@
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, Phone, MessageCircle } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
-import { CURRENT_JOB } from '@/mocks/helperJobs';
+import { Spinner } from '@/components/Spinner';
+import { useAuth } from '@/context/AuthContext';
+import { getBooking, markBookingEnRoute, startBooking, ApiError, type BookingResponse } from '@/lib/api';
 
 export function HelperNavigate() {
   const navigate = useNavigate();
+  const { bookingId } = useParams<{ bookingId: string }>();
+  const { accessToken } = useAuth();
+  const [booking, setBooking] = useState<BookingResponse | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Reaching this screen is the "I'm heading there now" moment — fire
+  // en-route immediately rather than requiring a separate confirmation tap.
+  useEffect(() => {
+    if (!accessToken || !bookingId) return;
+    markBookingEnRoute(bookingId, accessToken)
+      .then(setBooking)
+      .catch(() => getBooking(bookingId, accessToken).then(setBooking).catch(() => {}));
+  }, [accessToken, bookingId]);
+
+  // No backend concept of an arrival code (POST .../start takes no body) —
+  // "I've arrived" starts the job directly instead of going through a code screen.
+  async function onArrived() {
+    if (!accessToken || !bookingId || starting) return;
+    setError(null);
+    setStarting(true);
+    try {
+      await startBooking(bookingId, accessToken);
+      navigate(`/helper/job-in-progress/${bookingId}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not start the job. Please try again.');
+    } finally {
+      setStarting(false);
+    }
+  }
 
   return (
     <FlowScreenShell>
@@ -26,7 +59,7 @@ export function HelperNavigate() {
         </div>
         <div className="absolute right-[15%] top-[18%] flex flex-col items-center">
           <div className="w-11 h-11 rounded-full bg-panel flex items-center justify-center border-[3px] border-white shadow-card text-xs font-bold text-ink">
-            T
+            C
           </div>
           <span className="w-[3px] h-3.5 bg-ink -mt-0.5" />
         </div>
@@ -46,13 +79,14 @@ export function HelperNavigate() {
       <div className="flex-1 flex flex-col bg-panel rounded-t-[28px] -mt-7 relative px-5 md:px-8 pt-5 pb-8">
         <div className="w-10 h-1 rounded-full bg-line mx-auto mb-4" />
         <div className="flex items-center gap-3">
-          <img src={CURRENT_JOB.customerAvatar} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
           <div className="flex-1 min-w-0">
-            <h1 className="font-display font-semibold text-xl text-ink truncate">{CURRENT_JOB.distanceKm} km to {CURRENT_JOB.customerName.split(' ')[0]}</h1>
-            <div className="text-ink-soft text-sm mt-0.5">{CURRENT_JOB.address}</div>
+            <h1 className="font-display font-semibold text-xl text-ink truncate">
+              {booking ? booking.address : 'Loading address…'}
+            </h1>
+            <div className="text-ink-soft text-sm mt-0.5">{booking?.category_name ?? ''}</div>
           </div>
           <button
-            onClick={() => navigate('/helper/chat/tolu-adeyemi')}
+            onClick={() => navigate('/helper/messages')}
             aria-label="Message"
             className="w-11 h-11 rounded-full bg-panel-2 flex items-center justify-center text-ink shrink-0"
           >
@@ -60,9 +94,17 @@ export function HelperNavigate() {
           </button>
         </div>
 
+        {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
+
         <div className="mt-auto pt-8">
-          <button onClick={() => navigate('/helper/start-code')} className="btn btn-primary w-full">
-            I've arrived
+          <button onClick={onArrived} disabled={starting} className="btn btn-primary w-full disabled:opacity-60">
+            {starting ? (
+              <>
+                <Spinner className="w-4 h-4" /> Starting…
+              </>
+            ) : (
+              "I've arrived"
+            )}
           </button>
         </div>
       </div>

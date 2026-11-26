@@ -3,11 +3,14 @@ import { motion } from 'framer-motion';
 import { Check, Calendar, MapPin, Lock, Info, CalendarPlus, MessageCircle } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { useBookingRequest } from '@/context/BookingRequestContext';
+import { useAuth } from '@/context/AuthContext';
 
 export function BookingConfirmed() {
   const navigate = useNavigate();
   const { selectedHelper, selectedDate, selectedTime } = useBookingRequest();
+  const { profile } = useAuth();
   const helperFirst = selectedHelper?.display_name.split(' ')[0] ?? 'Adaeze';
+  const total = selectedHelper ? selectedHelper.price_quote + 800 : 22300;
 
   return (
     <FlowScreenShell>
@@ -44,8 +47,7 @@ export function BookingConfirmed() {
               <MapPin className="w-5 h-5 text-brand" />
             </span>
             <div>
-              <div className="font-semibold text-ink text-sm">12 Admiralty Way, Lekki Phase 1</div>
-              <div className="text-ink-soft text-sm">Opposite Mega Chicken</div>
+              <div className="font-semibold text-ink text-sm">{profile?.address || '12 Admiralty Way, Lekki Phase 1'}</div>
             </div>
           </div>
           <div className="flex items-center gap-3 py-3">
@@ -53,7 +55,7 @@ export function BookingConfirmed() {
               <Lock className="w-5 h-5 text-brand" />
             </span>
             <div>
-              <div className="font-semibold text-ink text-sm">₦22,300 paid and held</div>
+              <div className="font-semibold text-ink text-sm">₦{total.toLocaleString()} paid and held</div>
               <div className="text-ink-soft text-sm">Released only when you confirm</div>
             </div>
           </div>
@@ -62,7 +64,7 @@ export function BookingConfirmed() {
         <div className="bg-panel-2 rounded-card-lg p-3.5 flex items-center gap-3 mt-4">
           <Info className="w-5 h-5 text-ink-soft shrink-0" />
           <p className="text-ink-soft text-sm">
-            On the day, you'll get a 4-digit start code. Share it only when {helperFirst} is at your door.
+            {helperFirst} will message you once they're on the way.
           </p>
         </div>
 

@@ -1,22 +1,59 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Search, Check, Hourglass, X } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
-
-const STATUS = [
-  { text: '14 verified cleaners available nearby', done: true },
-  { text: 'Picked the 3 best matches for your job', done: true },
-  { text: '1 of 3 offers received', done: false },
-];
+import { useBookingRequest } from '@/context/BookingRequestContext';
+import { useAuth } from '@/context/AuthContext';
+import { matchBooking, cancelBooking } from '@/lib/api';
+import { toMatchCandidate } from '@/lib/candidates';
 
 export function FindingHelpers() {
   const navigate = useNavigate();
+  const { bookingId, priceRange, setCandidates } = useBookingRequest();
+  const { accessToken } = useAuth();
+  const [status, setStatus] = useState<'searching' | 'found' | 'none' | 'error'>('searching');
 
   useEffect(() => {
-    const t = setTimeout(() => navigate('/request/offers'), 2600);
-    return () => clearTimeout(t);
-  }, [navigate]);
+    if (!accessToken || !bookingId) {
+      navigate('/request/no-helpers', { replace: true });
+      return;
+    }
+    let cancelled = false;
+    matchBooking(bookingId, accessToken)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.candidates.length === 0) {
+          setStatus('none');
+          navigate('/request/no-helpers', { replace: true });
+          return;
+        }
+        setCandidates(res.candidates.map((c) => toMatchCandidate(c, priceRange)));
+        setStatus('found');
+        navigate('/request/offers', { replace: true });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStatus('error');
+          navigate('/request/no-helpers', { replace: true });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, bookingId]);
+
+  function cancel() {
+    if (accessToken && bookingId) cancelBooking(bookingId, null, accessToken).catch(() => {});
+    navigate('/home');
+  }
+
+  const STATUS = [
+    { text: 'Searching verified helpers nearby', done: true },
+    { text: 'Ranking the best matches for your job', done: status !== 'searching' },
+    { text: 'Ready to review', done: status === 'found' },
+  ];
 
   return (
     <FlowScreenShell>
@@ -88,7 +125,7 @@ export function FindingHelpers() {
         </div>
 
         <div className="mt-auto pb-8 pt-8 w-full flex flex-col items-center gap-2">
-          <button onClick={() => navigate('/home')} className="btn btn-ghost w-full">
+          <button onClick={cancel} className="btn btn-ghost w-full">
             Cancel request
           </button>
           <span className="text-xs text-ink-soft">You can leave this screen — we'll notify you.</span>

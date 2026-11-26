@@ -1,10 +1,11 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
+import type { Category } from '@/lib/api';
 
 interface HelperJobState {
   displayName: string;
   phone: string;
   online: boolean;
-  services: string[];
+  categories: Category[];
   primaryArea: string;
   radiusKm: number;
   availableDays: string[];
@@ -18,7 +19,7 @@ interface HelperJobContextValue extends HelperJobState {
   setDisplayName: (name: string) => void;
   setPhone: (phone: string) => void;
   setOnline: (online: boolean) => void;
-  toggleService: (service: string) => void;
+  toggleCategory: (category: Category) => void;
   setArea: (fields: Partial<Pick<HelperJobState, 'primaryArea' | 'radiusKm'>>) => void;
   toggleDay: (day: string) => void;
   setPayout: (bank: string, account: string) => void;
@@ -30,8 +31,8 @@ const initialState: HelperJobState = {
   displayName: '',
   phone: '',
   online: true,
-  services: ['Cleaning'],
-  primaryArea: 'Lekki Phase 1',
+  categories: [],
+  primaryArea: '',
   radiusKm: 10,
   availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
   payoutBank: '',
@@ -50,10 +51,12 @@ export function HelperJobProvider({ children }: { children: ReactNode }) {
     setDisplayName: (displayName) => setState((s) => ({ ...s, displayName })),
     setPhone: (phone) => setState((s) => ({ ...s, phone })),
     setOnline: (online) => setState((s) => ({ ...s, online })),
-    toggleService: (service) =>
+    toggleCategory: (category) =>
       setState((s) => ({
         ...s,
-        services: s.services.includes(service) ? s.services.filter((x) => x !== service) : [...s.services, service],
+        categories: s.categories.some((c) => c.id === category.id)
+          ? s.categories.filter((c) => c.id !== category.id)
+          : [...s.categories, category],
       })),
     setArea: (fields) => setState((s) => ({ ...s, ...fields })),
     toggleDay: (day) =>

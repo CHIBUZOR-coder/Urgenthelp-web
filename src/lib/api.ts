@@ -12,6 +12,14 @@ export class ApiError extends Error {
   }
 }
 
+// The backend returns file fields (profile_photo_url, document_url) as paths
+// relative to its own host ("/storage/..."), not full URLs — resolving those
+// directly against the page's own origin 404s. Prefix with API_BASE_URL.
+function toAbsoluteUrl<T extends string | null | undefined>(path: T): T {
+  if (!path || /^https?:\/\//i.test(path)) return path;
+  return `${API_BASE_URL}${path.startsWith('/') ? '' : '/'}${path}` as T;
+}
+
 function redactBody(raw: RequestInit['body']) {
   if (typeof raw !== 'string') return raw;
   try {
@@ -25,9 +33,20 @@ function redactBody(raw: RequestInit['body']) {
   }
 }
 
+// The backend's `detail` text is sometimes an internal/provider-facing
+// message (e.g. "SMS delivery failed via provider.") never meant for an end
+// user to read verbatim. Recognize known-technical phrasing and swap in a
+// friendly equivalent instead of trusting every backend string as presentable.
+function toFriendlyMessage(raw: string): string {
+  if (/\bsms\b/i.test(raw) || /\botp\b.*\bprovider\b/i.test(raw)) {
+    return "We couldn't send your verification code. Please try again in a moment.";
+  }
+  return raw;
+}
+
 function extractErrorMessage(body: any): string {
   if (!body) return 'Something went wrong. Please try again.';
-  if (typeof body.detail === 'string') return body.detail;
+  if (typeof body.detail === 'string') return toFriendlyMessage(body.detail);
   if (Array.isArray(body.detail)) {
     return body.detail.map((e: any) => e?.msg ?? JSON.stringify(e)).join(' ');
   }
@@ -250,6 +269,7 @@ export interface UserProfile {
   phone_verified_at: string | null;
   trust_score: number;
   address: string | null;
+  address_type?: HelperAddressType | null;
   latitude: number | null;
   longitude: number | null;
   profile_photo_url: string | null;
@@ -258,6 +278,7 @@ export interface UserProfile {
 export interface UpdateProfilePayload {
   full_name?: string | null;
   address?: string | null;
+  address_type?: HelperAddressType | null;
   latitude?: number | null;
   longitude?: number | null;
 }
@@ -273,8 +294,12 @@ export interface IdentityVerification {
   created_at: string;
 }
 
+function normalizeUserProfile(profile: UserProfile): UserProfile {
+  return { ...profile, profile_photo_url: toAbsoluteUrl(profile.profile_photo_url) };
+}
+
 export function getMe(accessToken: string) {
-  return request<UserProfile>('/api/v1/users/me', {}, accessToken);
+  return request<UserProfile>('/api/v1/users/me', {}, accessToken).then(normalizeUserProfile);
 }
 
 export function updateProfile(payload: UpdateProfilePayload, accessToken: string) {
@@ -282,7 +307,7 @@ export function updateProfile(payload: UpdateProfilePayload, accessToken: string
     '/api/v1/users/me',
     { method: 'PUT', body: JSON.stringify(payload) },
     accessToken
-  );
+  ).then(normalizeUserProfile);
 }
 
 export function uploadProfilePhoto(file: File, accessToken: string) {
@@ -292,7 +317,7 @@ export function uploadProfilePhoto(file: File, accessToken: string) {
     '/api/v1/users/me/photo',
     { method: 'POST', body: form },
     accessToken
-  );
+  ).then(normalizeUserProfile);
 }
 
 export function submitIdentityVerification(
@@ -307,11 +332,281 @@ export function submitIdentityVerification(
     '/api/v1/users/verify-identity',
     { method: 'POST', body: form },
     accessToken
-  );
+  ).then((v) => ({ ...v, document_url: toAbsoluteUrl(v.document_url) }));
 }
 
 // API phones are stored in E.164-ish form (234XXXXXXXXXX); the UI works with
 // local digits without a leading zero, matching toApiPhone's input.
 export function fromApiPhone(apiPhone: string) {
   return apiPhone.replace(/^\+?234/, '').replace(/^0+/, '');
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  base_price_ngn: number;
+  is_active: boolean;
+}
+
+export function getCategories() {
+  return request<Category[]>('/api/v1/categories');
+}
+
+export type HelperAddressType = 'home' | 'work' | 'other';
+
+export interface DaySchedule {
+  start: string;
+  end: string;
+}
+
+export type AvailabilitySchedule = Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', DaySchedule>>;
+
+export interface HelperCategorySummary {
+  id: string;
+  name: string;
+  slug: string;
+  base_price_ngn: number;
+}
+
+export interface HelperProfile {
+  id: string;
+  user_id: string;
+  full_name: string;
+  profile_photo_url: string | null;
+  is_id_verified: boolean;
+  trust_score: number;
+  address: string | null;
+  address_type: HelperAddressType | null;
+  latitude: number | null;
+  longitude: number | null;
+  nearest_landmark: string | null;
+  bio: string | null;
+  service_radius_km: number;
+  is_available: boolean;
+  availability_schedule: AvailabilitySchedule | null;
+  certifications: string[];
+  avg_rating: number;
+  completed_jobs_count: number;
+  categories: HelperCategorySummary[];
+}
+
+export interface UpdateHelperProfilePayload {
+  nearest_landmark?: string | null;
+  address_type?: HelperAddressType | null;
+  bio?: string | null;
+  service_radius_km?: number | null;
+  is_available?: boolean | null;
+  availability_schedule?: AvailabilitySchedule | null;
+  certifications?: string[] | null;
+  category_ids?: string[] | null;
+}
+
+function normalizeHelperProfile(profile: HelperProfile): HelperProfile {
+  return { ...profile, profile_photo_url: toAbsoluteUrl(profile.profile_photo_url) };
+}
+
+export function getHelperMe(accessToken: string) {
+  return request<HelperProfile>('/api/v1/helpers/me', {}, accessToken).then(normalizeHelperProfile);
+}
+
+export function updateHelperMe(payload: UpdateHelperProfilePayload, accessToken: string) {
+  return request<HelperProfile>(
+    '/api/v1/helpers/me',
+    { method: 'PUT', body: JSON.stringify(payload) },
+    accessToken
+  ).then(normalizeHelperProfile);
+}
+
+// --- Bookings (helper side only for now — customer-side create/match/select
+// comes in a later pass) ---
+
+export type BookingStatus =
+  | 'requested'
+  | 'matched'
+  | 'accepted'
+  | 'en_route'
+  | 'in_progress'
+  | 'completed'
+  | 'cancelled'
+  | 'disputed';
+
+export type BookingOfferStatus = 'pending' | 'accepted' | 'declined' | 'superseded' | 'expired';
+
+export interface BookingOfferSummary {
+  id: string;
+  helper_id: string;
+  match_score: number;
+  rank: number;
+  status: BookingOfferStatus;
+  responded_at: string | null;
+}
+
+export interface BookingResponse {
+  id: string;
+  customer_id: string;
+  helper_id: string | null;
+  category_id: string;
+  category_name: string | null;
+  category_slug: string | null;
+  status: BookingStatus;
+  urgency: 'standard' | 'urgent';
+  duration_hours: number;
+  matching_mode: 'auto' | 'manual';
+  address: string;
+  latitude: number;
+  longitude: number;
+  notes: string | null;
+  min_price: number | null;
+  recommended_price: number | null;
+  max_price: number | null;
+  agreed_price: number | null;
+  cancellation_reason: string | null;
+  cancelled_by: string | null;
+  offers: BookingOfferSummary[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedBookingsResponse {
+  items: BookingResponse[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface GetBookingsParams {
+  status?: BookingStatus | null;
+  page?: number;
+  page_size?: number;
+}
+
+function bookingsQuery(params: GetBookingsParams) {
+  const q = new URLSearchParams();
+  if (params.status) q.set('status', params.status);
+  if (params.page) q.set('page', String(params.page));
+  if (params.page_size) q.set('page_size', String(params.page_size));
+  const qs = q.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export function getHelperBookings(params: GetBookingsParams, accessToken: string) {
+  return request<PaginatedBookingsResponse>(
+    `/api/v1/helpers/me/bookings${bookingsQuery(params)}`,
+    {},
+    accessToken
+  );
+}
+
+export function getBooking(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(`/api/v1/bookings/${bookingId}`, {}, accessToken);
+}
+
+export function acceptBooking(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/accept`, { method: 'POST' }, accessToken);
+}
+
+export function declineBooking(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/decline`, { method: 'POST' }, accessToken);
+}
+
+export function markBookingEnRoute(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/en-route`, { method: 'POST' }, accessToken);
+}
+
+export function startBooking(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/start`, { method: 'POST' }, accessToken);
+}
+
+export function completeBooking(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/complete`, { method: 'POST' }, accessToken);
+}
+
+// --- Bookings (customer side) ---
+
+export interface PriceRange {
+  minimum: number;
+  recommended: number;
+  maximum: number;
+  currency: string;
+  confidence: 'high' | 'medium' | 'low';
+}
+
+export interface CreateBookingRequest {
+  category_id: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  urgency?: 'standard' | 'urgent';
+  duration_hours?: number;
+  matching_mode?: 'auto' | 'manual';
+  notes?: string | null;
+}
+
+export interface CreateBookingResponse extends BookingResponse {
+  price_range: PriceRange;
+}
+
+export interface MatchCandidateSchema {
+  helper_id: string;
+  full_name: string;
+  profile_photo_url: string | null;
+  is_id_verified: boolean;
+  avg_rating: number;
+  trust_score: number;
+  completed_jobs_count: number;
+  nearest_landmark: string | null;
+  distance_km: number;
+  match_score: number;
+  is_busy: boolean;
+}
+
+export interface MatchBookingResponse {
+  booking_id: string;
+  status: BookingStatus;
+  matching_mode: 'auto' | 'manual';
+  notified_count: number;
+  candidates: MatchCandidateSchema[];
+  offers: BookingOfferSummary[];
+}
+
+function normalizeMatchCandidate(c: MatchCandidateSchema): MatchCandidateSchema {
+  return { ...c, profile_photo_url: toAbsoluteUrl(c.profile_photo_url) };
+}
+
+export function createBooking(payload: CreateBookingRequest, accessToken: string) {
+  return request<CreateBookingResponse>(
+    '/api/v1/bookings',
+    { method: 'POST', body: JSON.stringify(payload) },
+    accessToken
+  );
+}
+
+export function getCustomerBookings(params: GetBookingsParams, accessToken: string) {
+  return request<PaginatedBookingsResponse>(`/api/v1/bookings${bookingsQuery(params)}`, {}, accessToken);
+}
+
+export function matchBooking(bookingId: string, accessToken: string, includeBusy = false) {
+  return request<MatchBookingResponse>(
+    `/api/v1/bookings/${bookingId}/match?include_busy=${includeBusy}`,
+    { method: 'POST' },
+    accessToken
+  ).then((res) => ({ ...res, candidates: res.candidates.map(normalizeMatchCandidate) }));
+}
+
+export function selectHelper(bookingId: string, helperId: string, accessToken: string) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/select-helper`,
+    { method: 'POST', body: JSON.stringify({ helper_id: helperId }) },
+    accessToken
+  );
+}
+
+export function cancelBooking(bookingId: string, reason: string | null, accessToken: string) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/cancel`,
+    { method: 'POST', body: JSON.stringify(reason ? { reason } : {}) },
+    accessToken
+  );
 }

@@ -1,25 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
 import { Spinner } from '@/components/Spinner';
+import { fallbackAvatarUrl } from '@/lib/avatar';
 
 // No `capture` attribute on the file input, so the OS chooser offers both
 // "Take Photo" and "Choose from Library" — same reasoning as PhotoAddTile.
 export function EditableAvatar({
   src,
   size = 'w-14 h-14',
+  fallbackSeed,
   onUpload,
 }: {
   src: string;
   size?: string;
+  // Identifies the user for a deterministic external placeholder if `src`
+  // fails to load (e.g. the backend's current /storage 404 bug) — falls back
+  // to `src` itself if omitted, so existing callers keep compiling.
+  fallbackSeed?: string;
   onUpload?: (file: File) => Promise<void>;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [broken, setBroken] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Clear the optimistic preview once the server-provided URL arrives.
+  // Clear the optimistic preview and any stale broken-state once a new
+  // server-provided URL arrives.
   useEffect(() => {
     setPreview(null);
+    setBroken(false);
   }, [src]);
 
   useEffect(() => {
@@ -54,7 +63,12 @@ export function EditableAvatar({
       aria-label="Change profile photo"
       className={`relative ${size} shrink-0`}
     >
-      <img src={preview ?? src} alt="" className="w-full h-full rounded-full object-cover" />
+      <img
+        src={preview ?? (broken && fallbackSeed ? fallbackAvatarUrl(fallbackSeed) : src)}
+        alt=""
+        onError={() => setBroken(true)}
+        className="w-full h-full rounded-full object-cover"
+      />
       {uploading ? (
         <span className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center">
           <Spinner className="w-4 h-4 text-white" />

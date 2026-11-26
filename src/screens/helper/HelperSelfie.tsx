@@ -2,20 +2,33 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import { Spinner } from '@/components/Spinner';
+import { useAuth } from '@/context/AuthContext';
+import { ApiError } from '@/lib/api';
 
 export function HelperSelfie() {
   const navigate = useNavigate();
+  const { accessToken, uploadProfilePhoto } = useAuth();
   const [capturing, setCapturing] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const libraryInput = useRef<HTMLInputElement>(null);
 
-  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    e.target.value = '';
+    if (!file || !accessToken) return;
+
+    setError(null);
     setPreview(URL.createObjectURL(file));
     setCapturing(true);
-    setTimeout(() => navigate('/helper/payout'), 900);
+    try {
+      await uploadProfilePhoto(file);
+      navigate('/helper/payout');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not upload your selfie. Please try again.');
+      setCapturing(false);
+    }
   }
 
   return (
@@ -47,6 +60,11 @@ export function HelperSelfie() {
           </div>
           <h1 className="font-display font-semibold text-2xl text-white mt-6">Fit your face in the oval</h1>
           <p className="text-white/75 text-sm mt-2 max-w-xs">In good light, with no sunglasses or hat.</p>
+          {error && (
+            <p aria-live="polite" className="text-red-200 text-sm mt-3 max-w-xs">
+              {error}
+            </p>
+          )}
         </div>
 
         <div className="px-6 pb-10 flex flex-col gap-2.5">

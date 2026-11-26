@@ -1,20 +1,65 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Sparkles, Shirt, Wrench, Zap, Fuel } from 'lucide-react';
+import { Check, Sparkles, Shirt, Wrench, Zap, Fuel, Tag } from 'lucide-react';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useHelperJob } from '@/context/HelperJobContext';
+import { useAuth } from '@/context/AuthContext';
+import { getCategories, updateHelperMe, ApiError, type Category } from '@/lib/api';
 
-const SERVICES = [
-  { icon: Sparkles, label: 'Cleaning' },
-  { icon: Shirt, label: 'Laundry' },
-  { icon: Wrench, label: 'Plumbing' },
-  { icon: Zap, label: 'Electrical' },
-  { icon: Fuel, label: 'Generator' },
+const ICONS: { match: RegExp; icon: typeof Sparkles }[] = [
+  { match: /clean/i, icon: Sparkles },
+  { match: /laundry|wash/i, icon: Shirt },
+  { match: /plumb/i, icon: Wrench },
+  { match: /electric/i, icon: Zap },
+  { match: /generator|fuel/i, icon: Fuel },
 ];
+
+function iconFor(category: Category) {
+  const found = ICONS.find((i) => i.match.test(category.name) || i.match.test(category.slug));
+  return found?.icon ?? Tag;
+}
 
 export function HelperServices() {
   const navigate = useNavigate();
-  const { services, toggleService } = useHelperJob();
+  const { categories: selected, toggleCategory } = useHelperJob();
+  const { accessToken } = useAuth();
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getCategories()
+      .then((cats) => {
+        if (!cancelled) setCategories(cats.filter((c) => c.is_active));
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof ApiError ? err.message : 'Could not load services. Please try again.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function continueToNext() {
+    if (!accessToken) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await updateHelperMe({ category_ids: selected.map((c) => c.id) }, accessToken);
+      navigate('/helper/area-hours');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save your services. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <FlowScreenShell>
@@ -23,30 +68,45 @@ export function HelperServices() {
         <h2 className="font-display font-semibold text-lg text-ink">What do you offer?</h2>
         <p className="text-ink-soft text-sm mt-1">Pick as many as you like — you can change this anytime.</p>
 
-        <div className="flex flex-col divide-y divide-line bg-panel border border-line rounded-card-lg mt-4 px-4">
-          {SERVICES.map((s) => {
-            const active = services.includes(s.label);
-            return (
-              <button key={s.label} type="button" onClick={() => toggleService(s.label)} className="flex items-center gap-3 py-3.5 text-left">
-                <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${active ? 'bg-brand text-white' : 'bg-panel-2 text-ink-soft'}`}>
-                  <s.icon className="w-[18px] h-[18px]" />
-                </span>
-                <span className="flex-1 text-ink text-base font-medium">{s.label}</span>
-                <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${active ? 'border-brand bg-brand' : 'border-line'}`}>
-                  {active && <Check className="w-3.5 h-3.5 text-white" />}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {loading ? (
+          <div className="flex items-center justify-center py-10">
+            <Spinner className="w-5 h-5 text-brand" />
+          </div>
+        ) : (
+          <div className="flex flex-col divide-y divide-line bg-panel border border-line rounded-card-lg mt-4 px-4">
+            {categories.map((c) => {
+              const active = selected.some((s) => s.id === c.id);
+              const Icon = iconFor(c);
+              return (
+                <button key={c.id} type="button" onClick={() => toggleCategory(c)} className="flex items-center gap-3 py-3.5 text-left">
+                  <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${active ? 'bg-brand text-white' : 'bg-panel-2 text-ink-soft'}`}>
+                    <Icon className="w-[18px] h-[18px]" />
+                  </span>
+                  <span className="flex-1 text-ink text-base font-medium">{c.name}</span>
+                  <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${active ? 'border-brand bg-brand' : 'border-line'}`}>
+                    {active && <Check className="w-3.5 h-3.5 text-white" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
 
         <div className="mt-auto pb-8 pt-8">
           <button
-            onClick={() => navigate('/helper/area-hours')}
-            disabled={services.length === 0}
+            onClick={continueToNext}
+            disabled={selected.length === 0 || saving || loading}
             className="btn btn-primary w-full disabled:opacity-40"
           >
-            Continue
+            {saving ? (
+              <>
+                <Spinner className="w-4 h-4" /> Saving…
+              </>
+            ) : (
+              'Continue'
+            )}
           </button>
         </div>
       </div>

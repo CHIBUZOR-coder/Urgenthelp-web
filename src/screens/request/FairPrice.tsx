@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { SprayCan, ListChecks, Clock, MapPin, Info } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { useBookingRequest } from '@/context/BookingRequestContext';
 
 function StepHeader() {
   const navigate = useNavigate();
@@ -37,6 +38,10 @@ const STEPS = [
 
 export function FairPrice() {
   const navigate = useNavigate();
+  const { priceRange } = useBookingRequest();
+  const minimum = priceRange?.minimum ?? 18000;
+  const recommended = priceRange?.recommended ?? 21000;
+  const maximum = priceRange?.maximum ?? 24000;
 
   return (
     <FlowScreenShell>
@@ -51,10 +56,10 @@ export function FairPrice() {
         <div className="flex flex-col items-center text-center pt-5 pb-1">
           <span className="text-ink-soft font-semibold text-sm">Your fair price</span>
           <span className="font-display font-semibold text-[32px] leading-[36px] tracking-[-0.0313em] text-ink mt-2">
-            ₦18,000 – ₦24,000
+            ₦{minimum.toLocaleString()} – ₦{maximum.toLocaleString()}
           </span>
           <p className="text-ink-soft text-sm mt-2 max-w-xs">
-            Most deep cleans like yours in Lekki cost about ₦21,000.
+            Most deep cleans like yours in Lekki cost about ₦{recommended.toLocaleString()}.
           </p>
         </div>
 
@@ -62,9 +67,9 @@ export function FairPrice() {
           <div className="absolute left-0 right-0 top-2 h-2 rounded-pill bg-line" />
           <div className="absolute top-2 h-2 rounded-pill bg-brand" style={{ left: '26%', width: '49%' }} />
           <div className="absolute top-0 w-5 h-5 rounded-full bg-white border-4 border-brand" style={{ left: '47%' }} />
-          <span className="absolute left-0 top-[26px] text-xs text-ink-soft">₦14k</span>
+          <span className="absolute left-0 top-[26px] text-xs text-ink-soft">₦{Math.round(minimum * 0.78).toLocaleString()}</span>
           <span className="absolute top-[26px] text-xs text-ink-soft" style={{ left: '43%' }}>Typical</span>
-          <span className="absolute right-0 top-[26px] text-xs text-ink-soft">₦28k</span>
+          <span className="absolute right-0 top-[26px] text-xs text-ink-soft">₦{Math.round(maximum * 1.17).toLocaleString()}</span>
         </div>
 
         <div className="bg-panel border border-line rounded-card-lg p-4 mt-6">

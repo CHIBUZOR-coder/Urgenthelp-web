@@ -1,19 +1,47 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useHelperJob } from '@/context/HelperJobContext';
+import { useAuthSetup } from '@/context/AuthSetupContext';
+import { checkPhone, toApiPhone, ApiError } from '@/lib/api';
 
 export function HelperPhone() {
   const navigate = useNavigate();
   const { setPhone } = useHelperJob();
-  const [value, setValue] = useState('');
+  const { phone: setupPhone, setPhone: setAuthPhone, setNotice, setRole, setStep } = useAuthSetup();
+  const [value, setValue] = useState(setupPhone);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  function submit(e: React.FormEvent) {
+  useEffect(() => {
+    setRole('helper');
+    setStep('phone');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setPhone(value);
-    navigate('/helper/name');
+    setError(null);
+    setLoading(true);
+    try {
+      const { is_registered } = await checkPhone(toApiPhone(value));
+      if (is_registered) {
+        setAuthPhone(value);
+        setNotice('This phone number already has an account. Please log in instead.');
+        navigate('/welcome-back');
+        return;
+      }
+      setAuthPhone(value);
+      setPhone(value);
+      navigate('/helper/name');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not verify your phone number. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -50,9 +78,21 @@ export function HelperPhone() {
           <p className="text-ink-soft text-sm">Customers only see your number after you accept a job.</p>
         </div>
 
+        {error && <p className="text-red-600 text-sm mt-4">{error}</p>}
+
         <div className="mt-auto pb-8 pt-8">
-          <button type="submit" disabled={value.length < 10} className="btn btn-primary w-full disabled:opacity-40">
-            Continue
+          <button
+            type="submit"
+            disabled={value.length < 10 || loading}
+            className="btn btn-primary w-full disabled:opacity-40"
+          >
+            {loading ? (
+              <>
+                <Spinner className="w-4 h-4" /> Checking…
+              </>
+            ) : (
+              'Continue'
+            )}
           </button>
         </div>
       </form>
