@@ -155,6 +155,11 @@ export function HelperAreaHours() {
           {locating ? <Spinner className="w-3.5 h-3.5" /> : <Navigation className="w-3.5 h-3.5" />}
           {locating ? 'Locating…' : coords ? 'Location captured' : 'Use my current location'}
         </button>
+        {coords && (
+          <p className="text-ink-faint text-xs mt-1">
+            {coords.latitude.toFixed(5)}, {coords.longitude.toFixed(5)}
+          </p>
+        )}
         <p className="text-ink-faint text-xs mt-1">
           Customers near your actual location find you first — this matters more than the address text.
         </p>
