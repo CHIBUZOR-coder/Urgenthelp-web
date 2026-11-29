@@ -3,26 +3,20 @@ import { useNavigate } from 'react-router-dom';
 import { Clock, Home as HomeIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
-import { useBookingRequest, type CleanType } from '@/context/BookingRequestContext';
+import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
+import { getServiceCategory, type ServiceCategoryConfig } from '@/data/serviceCategories';
 import { getCategories, createBooking, ApiError } from '@/lib/api';
+import { toScheduledAt } from '@/lib/booking';
 
-const CLEAN_TYPE_LABEL: Record<CleanType, string> = {
-  standard: 'Standard clean',
-  deep: 'Deep clean',
-  move: 'Move-in or move-out clean',
-};
-const CLEAN_TYPE_DURATION_HOURS: Record<CleanType, number> = {
-  standard: 2,
-  deep: 4,
-  move: 6,
-};
-
-// CreateBookingRequest has no structured fields for clean type / room counts /
-// extras — only a free-text `notes` field — so the rich JobDetails picker's
-// selections are folded in as a human-readable summary rather than dropped.
-function buildNotes(fields: {
-  cleanType: CleanType;
+// CreateBookingRequest has no structured fields for the issue type / room
+// counts / extras JobDetails collects — only a free-text `notes` field — so
+// the picker's selections are folded in as a human-readable summary instead
+// of being dropped. The trailing schedule segment is also parsed back out
+// for display elsewhere (see src/lib/booking.ts) until the backend adds a
+// real scheduled-time field.
+function buildNotes(config: ServiceCategoryConfig, fields: {
+  issueId: string;
   bedrooms: string;
   bathrooms: number;
   extras: string[];
@@ -30,11 +24,12 @@ function buildNotes(fields: {
   selectedDate: string;
   selectedTime: string;
 }) {
-  const parts = [
-    CLEAN_TYPE_LABEL[fields.cleanType],
-    `${fields.bedrooms} bedroom${fields.bedrooms === '1' ? '' : 's'}`,
-    `${fields.bathrooms} bathroom${fields.bathrooms === 1 ? '' : 's'}`,
-  ];
+  const issue = config.issueOptions.find((o) => o.id === fields.issueId);
+  const parts = [issue?.name ?? config.headerTitle];
+  if (config.hasRoomCounts) {
+    parts.push(`${fields.bedrooms} bedroom${fields.bedrooms === '1' ? '' : 's'}`);
+    parts.push(`${fields.bathrooms} bathroom${fields.bathrooms === 1 ? '' : 's'}`);
+  }
   if (fields.extras.length > 0) parts.push(`Extras: ${fields.extras.join(', ')}`);
   parts.push(fields.when === 'asap' ? 'As soon as possible' : `Scheduled: ${fields.selectedDate} ${fields.selectedTime}`);
   return parts.join(' · ').slice(0, 1000);
@@ -42,7 +37,15 @@ function buildNotes(fields: {
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const TIMES = ['8:00 AM', '9:00 AM', '10:00 AM', '12:00 PM', '2:00 PM', '4:00 PM'];
+// label = what's shown; value = real 24h HH:mm used to build scheduled_at.
+const TIMES = [
+  { label: '8:00 AM', value: '08:00' },
+  { label: '9:00 AM', value: '09:00' },
+  { label: '10:00 AM', value: '10:00' },
+  { label: '12:00 PM', value: '12:00' },
+  { label: '2:00 PM', value: '14:00' },
+  { label: '4:00 PM', value: '16:00' },
+];
 
 function startOfMonth(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), 1);
@@ -50,8 +53,11 @@ function startOfMonth(d: Date) {
 function formatDate(d: Date) {
   return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
+function toDateValue(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
-function StepHeader() {
+function StepHeader({ title }: { title: string }) {
   const navigate = useNavigate();
   return (
     <header className="flex items-center justify-between px-5 md:px-8 pt-4 pb-1">
@@ -63,7 +69,7 @@ function StepHeader() {
         ←
       </button>
       <div className="text-center">
-        <div className="font-display font-semibold text-[18px] tracking-[-0.0111em] text-ink">Home cleaning</div>
+        <div className="font-display font-semibold text-[18px] tracking-[-0.0111em] text-ink">{title}</div>
         <div className="text-xs text-ink-soft font-medium">Step 2 of 3</div>
       </div>
       <span className="w-11 h-11 shrink-0" />
@@ -73,9 +79,24 @@ function StepHeader() {
 
 export function WhenAndWhere() {
   const navigate = useNavigate();
-  const { when, selectedDate, selectedTime, repeatBooking, setSchedule, cleanType, bedrooms, bathrooms, extras, setBooking } =
-    useBookingRequest();
+  const {
+    category,
+    when,
+    selectedDate,
+    selectedTime,
+    selectedDateValue,
+    selectedTimeValue,
+    repeatBooking,
+    setSchedule,
+    issueId,
+    bedrooms,
+    bathrooms,
+    extras,
+    setBooking,
+  } = useBookingRequest();
   const { accessToken, profile } = useAuth();
+  const config = getServiceCategory(category);
+  const issue = config.issueOptions.find((o) => o.id === issueId) ?? config.issueOptions[0];
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const today = useMemo(() => {
@@ -105,36 +126,61 @@ export function WhenAndWhere() {
     scrollRef.current?.scrollTo({ left: 0 });
   }, [viewMonth]);
 
+  // The matching engine computes distance from these coordinates — silently
+  // substituting a fixed Lekki Phase 1 point when the profile has none (as
+  // this used to) means the booking gets matched against a location that has
+  // nothing to do with the customer, and a perfectly correct nearby helper
+  // never shows up. Try the profile first, then a live capture, and only then
+  // give up — never fabricate a location.
+  async function resolveCoordinates(): Promise<{ latitude: number; longitude: number }> {
+    if (profile?.latitude != null && profile?.longitude != null) {
+      return { latitude: profile.latitude, longitude: profile.longitude };
+    }
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error('Could not detect your location. Please add your address with location enabled first.'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
+        () => reject(new Error('Could not detect your location. Please enable location access and try again.')),
+        { timeout: 4000 }
+      );
+    });
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!accessToken || creating) return;
     setError(null);
     setCreating(true);
     try {
-      const categories = await getCategories();
-      // Every service tile on Home.tsx links into this same screen, which is
-      // permanently cleaning-flavored content — "Cleaning" is the only
-      // category this fixed UI actually describes.
-      const category = categories.find((c) => c.slug === 'cleaning') ?? categories[0];
-      if (!category) throw new Error('No service categories available.');
+      const [categories, coords] = await Promise.all([getCategories(), resolveCoordinates()]);
+      const apiCategory = categories.find((c) => c.slug === config.slug);
+      if (!apiCategory) throw new Error(`The ${config.headerTitle} service is not available right now.`);
 
       const booking = await createBooking(
         {
-          category_id: category.id,
+          category_id: apiCategory.id,
           address: profile?.address || '12 Admiralty Way, Lekki Phase 1, Lagos',
-          latitude: profile?.latitude ?? 6.4433,
-          longitude: profile?.longitude ?? 3.4572,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
           urgency: when === 'asap' ? 'urgent' : 'standard',
-          duration_hours: CLEAN_TYPE_DURATION_HOURS[cleanType],
+          duration_hours: issue?.durationHours ?? 2,
           matching_mode: 'manual',
-          notes: buildNotes({ cleanType, bedrooms, bathrooms, extras, when, selectedDate, selectedTime }),
+          notes: buildNotes(config, { issueId, bedrooms, bathrooms, extras, when, selectedDate, selectedTime }),
+          scheduled_at:
+            when === 'schedule' && selectedDateValue && selectedTimeValue
+              ? toScheduledAt(selectedDateValue, selectedTimeValue)
+              : null,
         },
         accessToken
       );
       setBooking(booking.id, booking.price_range);
       navigate('/request/fair-price');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not create your request. Please try again.');
+      if (err instanceof ApiError || err instanceof Error) setError(err.message);
+      else setError('Could not create your request. Please try again.');
     } finally {
       setCreating(false);
     }
@@ -142,7 +188,7 @@ export function WhenAndWhere() {
 
   return (
     <FlowScreenShell>
-      <StepHeader />
+      <StepHeader title={config.headerTitle} />
       <form onSubmit={submit} className="px-5 md:px-8 pt-4 flex-1 flex flex-col">
         <div className="flex gap-1.5">
           <span className="flex-1 h-1 rounded-pill bg-brand" />
@@ -205,12 +251,13 @@ export function WhenAndWhere() {
             >
               {days.map((d) => {
                 const label = formatDate(d);
-                const active = selectedDate === label;
+                const value = toDateValue(d);
+                const active = selectedDateValue === value;
                 return (
                   <button
                     type="button"
-                    key={label}
-                    onClick={() => setSchedule({ selectedDate: label })}
+                    key={value}
+                    onClick={() => setSchedule({ selectedDate: label, selectedDateValue: value })}
                     className={`h-[72px] w-16 shrink-0 snap-start rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition ${
                       active ? 'bg-brand border-brand text-white' : 'bg-panel border-line text-ink'
                     }`}
@@ -226,20 +273,20 @@ export function WhenAndWhere() {
               {TIMES.map((t) => (
                 <button
                   type="button"
-                  key={t}
-                  onClick={() => setSchedule({ selectedTime: t })}
+                  key={t.value}
+                  onClick={() => setSchedule({ selectedTime: t.label, selectedTimeValue: t.value })}
                   className={`h-11 px-4 rounded-full text-sm font-bold border transition ${
-                    selectedTime === t ? 'bg-brand border-brand text-white' : 'bg-panel border-line text-ink'
+                    selectedTimeValue === t.value ? 'bg-brand border-brand text-white' : 'bg-panel border-line text-ink'
                   }`}
                 >
-                  {t}
+                  {t.label}
                 </button>
               ))}
             </div>
 
             <div className="flex items-center gap-2 mt-4 text-ink-soft text-sm">
               <Clock className="w-4 h-4 shrink-0" />
-              A deep clean like this takes about 4 hours.
+              {issue?.name ?? 'A job like this'} takes about {issue?.durationHours ?? 2} hour{issue?.durationHours === 1 ? '' : 's'}.
             </div>
           </>
         )}
