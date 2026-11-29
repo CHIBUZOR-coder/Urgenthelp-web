@@ -24,7 +24,13 @@ export function HelperVerifyIdentity() {
   const DOCS: { icon: typeof IdCard; label: string; done: boolean; pending: boolean; action: DocAction }[] = [
     { icon: IdCard, label: 'Government ID (NIN)', done: idVerified, pending: submitted && !idVerified, action: 'id' },
     { icon: ScanFace, label: 'Face match selfie', done: false, pending: false, action: 'selfie' },
-    { icon: MapPin, label: 'Home address', done: Boolean(profile?.address), pending: false, action: 'none' },
+    {
+      icon: MapPin,
+      label: 'Home address',
+      done: Boolean(profile?.address || (profile?.latitude != null && profile?.longitude != null)),
+      pending: false,
+      action: 'none',
+    },
     { icon: Users, label: 'Guarantor details', done: false, pending: false, action: 'none' },
   ];
 

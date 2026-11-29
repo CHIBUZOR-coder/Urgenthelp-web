@@ -16,7 +16,10 @@ export function HelperHome() {
   // profile.address is the backend-saved work area (set in onboarding's Area &
   // hours step) — prefer it over the local-only primaryArea, which starts
   // blank for anyone who didn't just complete onboarding this session.
-  const areaLabel = profile?.address || primaryArea;
+  const areaLabel =
+    profile?.address ||
+    primaryArea ||
+    (profile?.latitude != null && profile?.longitude != null ? 'Location captured' : '');
   const [toggling, setToggling] = useState(false);
   const [toggleError, setToggleError] = useState<string | null>(null);
   const [pendingJob, setPendingJob] = useState<BookingResponse | null>(null);

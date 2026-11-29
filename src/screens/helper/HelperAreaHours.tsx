@@ -87,7 +87,6 @@ export function HelperAreaHours() {
       (position) => {
         const nextCoords = { latitude: position.coords.latitude, longitude: position.coords.longitude };
         setCoords(nextCoords);
-        if (!primaryArea.trim()) setArea({ primaryArea: 'Current location' });
         setLocating(false);
       },
       () => {
@@ -109,7 +108,7 @@ export function HelperAreaHours() {
       }
       await Promise.all([
         updateProfile({
-          address: primaryArea.trim() || 'Current location',
+          address: primaryArea.trim() || null,
           address_type: 'work',
           // coords is seeded from the saved profile, so this only goes back
           // to null if the account never had a location captured at all.
