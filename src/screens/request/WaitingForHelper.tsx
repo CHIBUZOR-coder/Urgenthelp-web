@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, Clock3, RefreshCw } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
-import { Spinner } from '@/components/Spinner';
+import { UserAvatar } from '@/components/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { getBooking, ApiError, type BookingResponse } from '@/lib/api';
@@ -117,7 +117,13 @@ export function WaitingForHelper() {
         <span className="w-11 h-11" />
       </header>
       <div className="px-5 md:px-8 pt-10 flex-1 flex flex-col items-center text-center">
-        {selectedHelper && <img src={selectedHelper.avatar_url} alt="" className="w-20 h-20 rounded-full object-cover" />}
+        {selectedHelper && (
+          <UserAvatar
+            src={selectedHelper.avatar_url}
+            seed={selectedHelper.helper_id}
+            className="w-20 h-20 rounded-full object-cover"
+          />
+        )}
         <div className="w-14 h-14 rounded-full bg-[#EDF2FC] flex items-center justify-center mt-5">
           {persistentError ? <RefreshCw className="w-6 h-6 text-brand" /> : <Clock3 className="w-6 h-6 text-brand" />}
         </div>
@@ -133,7 +139,10 @@ export function WaitingForHelper() {
             <button onClick={retry} className="btn btn-primary w-full mt-3">Retry</button>
           </div>
         ) : (
-          <div className="mt-6 flex items-center gap-2 text-ink-soft text-sm"><Spinner className="w-4 h-4" /> Checking for a response…</div>
+          <div className="mt-6 flex items-center gap-2 text-ink-soft text-sm">
+            <Clock3 className="w-4 h-4 text-brand" />
+            Checking for a response…
+          </div>
         )}
       </div>
     </FlowScreenShell>

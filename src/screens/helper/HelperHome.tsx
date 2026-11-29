@@ -23,6 +23,7 @@ export function HelperHome() {
   const [toggling, setToggling] = useState(false);
   const [toggleError, setToggleError] = useState<string | null>(null);
   const [pendingJob, setPendingJob] = useState<BookingResponse | null>(null);
+  const [pendingJobError, setPendingJobError] = useState<string | null>(null);
 
   // The toggle is local-only state by default (HelperJobContext) — sync it to
   // the backend's real is_available on mount so it doesn't lie about status
@@ -35,14 +36,43 @@ export function HelperHome() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
 
-  // "matched" is the booking status while this helper has a pending offer
-  // awaiting a response — surface the most recent one as "New job nearby".
-  // No real-time push yet, so this is a one-shot fetch on load, not a live feed.
+  // "matched" is the booking status while this helper has a pending offer.
+  // Refresh while Home stays open because there is no real-time push yet.
   useEffect(() => {
     if (!accessToken) return;
-    getHelperBookings({ status: 'matched', page_size: 1 }, accessToken)
-      .then((res) => setPendingJob(res.items[0] ?? null))
-      .catch(() => {});
+    const token = accessToken;
+
+    let active = true;
+    let inFlight = false;
+
+    async function refreshPendingJob() {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const res = await getHelperBookings({ status: 'matched', page_size: 1 }, token);
+        if (!active) return;
+        const nextJob = res.items[0] ?? null;
+        setPendingJob((current) =>
+          current?.id === nextJob?.id && current?.updated_at === nextJob?.updated_at ? current : nextJob
+        );
+        setPendingJobError(null);
+      } catch (err) {
+        if (!active) return;
+        setPendingJobError(err instanceof ApiError ? err.message : 'Could not check for new job offers. Please try again.');
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    void refreshPendingJob();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshPendingJob();
+    }, 5000);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [accessToken]);
 
   async function toggleOnline() {
@@ -107,6 +137,11 @@ export function HelperHome() {
         {toggleError && (
           <p aria-live="polite" className="text-red-600 text-sm mt-2">
             {toggleError}
+          </p>
+        )}
+        {pendingJobError && (
+          <p aria-live="polite" className="text-red-600 text-sm mt-2">
+            {pendingJobError}
           </p>
         )}
 
