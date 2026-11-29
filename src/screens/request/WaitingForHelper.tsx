@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ChevronLeft, Clock3, RefreshCw } from 'lucide-react';
+import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
+import { useAuth } from '@/context/AuthContext';
+import { useBookingRequest } from '@/context/BookingRequestContext';
+import { getBooking, ApiError, type BookingResponse } from '@/lib/api';
+
+export function WaitingForHelper() {
+  const navigate = useNavigate();
+  const { bookingId: routeBookingId } = useParams<{ bookingId?: string }>();
+  const { accessToken } = useAuth();
+  const { bookingId: contextBookingId, setBookingId, selectedHelper } = useBookingRequest();
+  const bookingId = routeBookingId ?? contextBookingId;
+  const [persistentError, setPersistentError] = useState<string | null>(null);
+  const [cancelled, setCancelled] = useState(false);
+  const [pollPaused, setPollPaused] = useState(false);
+  const failures = useRef(0);
+  const inFlight = useRef(false);
+  const stopped = useRef(false);
+  const controller = useRef<AbortController | null>(null);
+
+  const stopAndNavigate = useCallback((path: string) => {
+    stopped.current = true;
+    controller.current?.abort();
+    navigate(path, { replace: true });
+  }, [navigate]);
+
+  const poll = useCallback(async () => {
+    if (!accessToken || !bookingId || stopped.current || inFlight.current) return;
+    inFlight.current = true;
+    controller.current?.abort();
+    controller.current = new AbortController();
+    try {
+      const booking: BookingResponse = await getBooking(bookingId, accessToken, controller.current.signal);
+      failures.current = 0;
+      setPersistentError(null);
+
+      if (booking.status === 'cancelled' || booking.status === 'disputed') {
+        stopped.current = true;
+        setCancelled(true);
+        controller.current?.abort();
+        return;
+      }
+
+      if ((booking.status === 'accepted' || booking.status === 'en_route' || booking.status === 'in_progress') && booking.helper_id) {
+        stopAndNavigate(`/request/tracking/${bookingId}`);
+        return;
+      }
+      if (booking.status === 'completed' && booking.helper_id) {
+        stopAndNavigate('/request/job-done');
+        return;
+      }
+      if ((booking.status === 'matched' || booking.status === 'requested') &&
+        (!Array.isArray(booking.offers) || !booking.offers.some((offer) => offer.status === 'pending'))) {
+        stopAndNavigate('/request/no-helpers');
+      }
+    } catch (err) {
+      if (stopped.current || (err instanceof DOMException && err.name === 'AbortError')) return;
+      failures.current += 1;
+      if (failures.current >= 3) {
+        setPollPaused(true);
+        setPersistentError(err instanceof ApiError ? err.message : 'Could not check the booking. Please try again.');
+      }
+    } finally {
+      inFlight.current = false;
+    }
+  }, [accessToken, bookingId, stopAndNavigate]);
+
+  useEffect(() => {
+    stopped.current = false;
+    if (routeBookingId && routeBookingId !== contextBookingId) setBookingId(routeBookingId);
+    if (!accessToken || !bookingId) {
+      navigate('/request/no-helpers', { replace: true });
+      return;
+    }
+    void poll();
+    if (pollPaused) return;
+    const timer = window.setInterval(() => void poll(), 3000);
+    return () => {
+      stopped.current = true;
+      window.clearInterval(timer);
+      controller.current?.abort();
+    };
+  }, [accessToken, bookingId, contextBookingId, navigate, poll, pollPaused, routeBookingId, setBookingId]);
+
+  function retry() {
+    failures.current = 0;
+    setPersistentError(null);
+    setPollPaused(false);
+  }
+
+  if (!bookingId || !accessToken) return null;
+
+  if (cancelled) {
+    return (
+      <FlowScreenShell>
+        <div className="px-5 md:px-8 py-8 flex-1 flex flex-col items-center justify-center text-center">
+          <h1 className="font-display font-semibold text-[26px] text-ink">Booking cancelled</h1>
+          <p className="text-ink-soft mt-2">This booking is no longer active.</p>
+          <button onClick={() => navigate('/bookings')} className="btn btn-primary w-full mt-6">Back to bookings</button>
+        </div>
+      </FlowScreenShell>
+    );
+  }
+
+  const helperFirst = selectedHelper?.display_name.split(' ')[0] ?? 'your helper';
+
+  return (
+    <FlowScreenShell>
+      <header className="flex items-center justify-between px-5 md:px-8 pt-4 pb-1">
+        <button onClick={() => stopAndNavigate('/bookings')} aria-label="Back" className="w-11 h-11 rounded-full bg-panel border border-line flex items-center justify-center text-ink">
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <span className="font-bold text-ink">Waiting for helper</span>
+        <span className="w-11 h-11" />
+      </header>
+      <div className="px-5 md:px-8 pt-10 flex-1 flex flex-col items-center text-center">
+        {selectedHelper && <img src={selectedHelper.avatar_url} alt="" className="w-20 h-20 rounded-full object-cover" />}
+        <div className="w-14 h-14 rounded-full bg-[#EDF2FC] flex items-center justify-center mt-5">
+          {persistentError ? <RefreshCw className="w-6 h-6 text-brand" /> : <Clock3 className="w-6 h-6 text-brand" />}
+        </div>
+        <h1 className="font-display font-semibold text-[26px] leading-[30px] text-ink mt-4">
+          Waiting for {helperFirst}
+        </h1>
+        <p className="text-ink-soft text-base mt-2 max-w-xs">
+          An offer was sent. We'll only move forward after {helperFirst} accepts.
+        </p>
+        {persistentError ? (
+          <div className="mt-6 w-full">
+            <p aria-live="polite" className="text-red-600 text-sm">{persistentError}</p>
+            <button onClick={retry} className="btn btn-primary w-full mt-3">Retry</button>
+          </div>
+        ) : (
+          <div className="mt-6 flex items-center gap-2 text-ink-soft text-sm"><Spinner className="w-4 h-4" /> Checking for a response…</div>
+        )}
+      </div>
+    </FlowScreenShell>
+  );
+}

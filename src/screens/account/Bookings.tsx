@@ -1,14 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, MapPin, ChevronRight } from 'lucide-react';
+import { Calendar, MapPin } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
 import { Skeleton } from '@/components/Skeleton';
+import { PaginationControls } from '@/components/Pagination';
+import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { useAuth } from '@/context/AuthContext';
-import { getCustomerBookings, ApiError, type BookingResponse, type BookingStatus } from '@/lib/api';
+import { useBookingRequest } from '@/context/BookingRequestContext';
+import { getCustomerBookings, type BookingResponse, type BookingStatus } from '@/lib/api';
+import { formatScheduleDisplay } from '@/lib/booking';
 
 const TABS = ['Upcoming', 'Past'] as const;
 const UPCOMING_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress'];
 const PAST_STATUSES: BookingStatus[] = ['completed', 'cancelled', 'disputed'];
+// Per the backend: rescheduling is only allowed before a helper is actually
+// on the way — en_route/in_progress are excluded even though they're still
+// "Upcoming".
+const RESCHEDULABLE_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted'];
 
 function statusBadge(status: BookingStatus) {
   if (status === 'completed') return { text: 'Completed', className: 'bg-panel-2 text-ink-soft' };
@@ -19,31 +27,38 @@ function statusBadge(status: BookingStatus) {
 export function Bookings() {
   const navigate = useNavigate();
   const { accessToken } = useAuth();
+  const { setBookingId } = useBookingRequest();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Upcoming');
-  const [bookings, setBookings] = useState<BookingResponse[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const statuses = useMemo(() => (tab === 'Upcoming' ? UPCOMING_STATUSES : PAST_STATUSES), [tab]);
 
-  useEffect(() => {
-    if (!accessToken) return;
-    setLoading(true);
-    setError(null);
-    // Same constraint as HelperJobs.tsx — the status filter is single-value,
-    // not a list, so fetch unfiltered and bucket client-side.
-    getCustomerBookings({ page_size: 50 }, accessToken)
-      .then((res) => setBookings(res.items))
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load your bookings. Please try again.'))
-      .finally(() => setLoading(false));
-  }, [accessToken]);
-
-  const statuses = tab === 'Upcoming' ? UPCOMING_STATUSES : PAST_STATUSES;
-  const items = bookings.filter((b) => statuses.includes(b.status));
+  const list = usePaginatedList<BookingResponse>({
+    resetKey: tab,
+    pageSize: 3,
+    enabled: Boolean(accessToken),
+    // The backend's status filter is single-value — it can't express "any of
+    // these 5 statuses" in one query — so each page is fetched unfiltered
+    // (real pagination: 3 raw rows per request, never fetch-everything) and
+    // filtered down to this tab's statuses client-side. A page can render
+    // fewer than 3 cards if some of its rows belong to the other tab; this
+    // is an honest consequence of the backend constraint, not a bug. Flagged
+    // to the backend dev: multi-value status filtering would make this exact.
+    fetchPage: async (page, pageSize) => {
+      const res = await getCustomerBookings({ page, page_size: pageSize }, accessToken!);
+      return { items: res.items.filter((b) => statuses.includes(b.status)), total: res.total };
+    },
+  });
 
   function openBooking(b: BookingResponse) {
-    if (UPCOMING_STATUSES.includes(b.status)) navigate('/request/tracking');
+    if (!UPCOMING_STATUSES.includes(b.status)) return;
+    setBookingId(b.id);
+    if (b.status === 'requested' || b.status === 'matched') {
+      navigate(`/request/waiting-for-helper/${b.id}`);
+    } else {
+      navigate(`/request/tracking/${b.id}`);
+    }
   }
 
-  if (loading) {
+  if (list.initialLoading) {
     return (
       <AppShell>
         <div className="px-5 md:px-8 pt-4 pb-8 max-w-3xl">
@@ -79,58 +94,74 @@ export function Bookings() {
           ))}
         </div>
 
-        {error ? (
-          <p className="text-red-600 text-sm mt-5">{error}</p>
-        ) : (
-          <div className="flex flex-col gap-3 mt-5">
-            {items.length === 0 && (
-              <p className="text-ink-soft text-sm">No {tab.toLowerCase()} bookings yet.</p>
-            )}
-            {items.map((b) => {
-              const badge = statusBadge(b.status);
-              return (
-                <div key={b.id} className="bg-panel border border-line rounded-card-lg p-4">
-                  <button type="button" onClick={() => openBooking(b)} className="w-full text-left">
-                    <div className="flex items-center justify-between">
-                      <span className={`inline-flex items-center h-6 px-2 rounded-full text-xs font-medium ${badge.className}`}>
-                        {badge.text}
-                      </span>
-                      <span className="text-ink-faint text-xs">{b.id.slice(0, 8)}</span>
-                    </div>
-                    <div className="mt-3">
-                      <div className="font-semibold text-ink text-base truncate">{b.category_name ?? 'Service request'}</div>
-                    </div>
-                    <div className="flex items-center gap-2 mt-3 text-ink-soft text-sm">
-                      <Calendar className="w-4 h-4 shrink-0" />
-                      {new Date(b.created_at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
-                    </div>
-                    <div className="flex items-center gap-2 mt-1.5 text-ink-soft text-sm">
-                      <MapPin className="w-4 h-4 shrink-0" />
-                      {b.address}
-                    </div>
-                  </button>
-                  <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
-                    {(b.agreed_price ?? b.recommended_price) != null && (
-                      <span className="font-display font-semibold text-base text-ink">
-                        ₦{(b.agreed_price ?? b.recommended_price)!.toLocaleString()}
-                      </span>
-                    )}
-                    {UPCOMING_STATUSES.includes(b.status) && (
-                      <button type="button" onClick={() => navigate('/request/cancel')} className="text-danger text-sm font-bold">
-                        Cancel
-                      </button>
-                    )}
-                    {b.status === 'completed' && (
-                      <button type="button" onClick={() => navigate('/request/job-details')} className="text-brand text-sm font-bold">
-                        Book again
-                      </button>
-                    )}
+        <div className="flex flex-col gap-3 mt-5">
+          {list.items.length === 0 && !list.error && (
+            <p className="text-ink-soft text-sm">No {tab.toLowerCase()} bookings yet.</p>
+          )}
+          {list.items.map((b) => {
+            const badge = statusBadge(b.status);
+            return (
+              <div key={b.id} className="bg-panel border border-line rounded-card-lg p-4">
+                <button type="button" onClick={() => openBooking(b)} className="w-full text-left">
+                  <div className="flex items-center justify-between">
+                    <span className={`inline-flex items-center h-6 px-2 rounded-full text-xs font-medium ${badge.className}`}>
+                      {badge.text}
+                    </span>
+                    <span className="text-ink-faint text-xs">{b.id.slice(0, 8)}</span>
                   </div>
+                  <div className="mt-3">
+                    <div className="font-semibold text-ink text-base truncate">{b.category_name ?? 'Service request'}</div>
+                  </div>
+                  <div className="flex items-center gap-2 mt-3 text-ink-soft text-sm">
+                    <Calendar className="w-4 h-4 shrink-0" />
+                    {formatScheduleDisplay(b) ??
+                      new Date(b.created_at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
+                  </div>
+                  <div className="flex items-center gap-2 mt-1.5 text-ink-soft text-sm">
+                    <MapPin className="w-4 h-4 shrink-0" />
+                    {b.address}
+                  </div>
+                </button>
+                <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
+                  {(b.agreed_price ?? b.recommended_price) != null && (
+                    <span className="font-display font-semibold text-base text-ink">
+                      ₦{(b.agreed_price ?? b.recommended_price)!.toLocaleString()}
+                    </span>
+                  )}
+                  {(RESCHEDULABLE_STATUSES.includes(b.status) || UPCOMING_STATUSES.includes(b.status)) && (
+                    <div className="flex items-center gap-4">
+                      {RESCHEDULABLE_STATUSES.includes(b.status) && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/request/reschedule/${b.id}`)}
+                          className="text-brand text-sm font-bold"
+                        >
+                          Reschedule
+                        </button>
+                      )}
+                      {UPCOMING_STATUSES.includes(b.status) && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/request/cancel/${b.id}`)}
+                          className="text-danger text-sm font-bold"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {b.status === 'completed' && (
+                    <button type="button" onClick={() => navigate('/request/job-details')} className="text-brand text-sm font-bold">
+                      Book again
+                    </button>
+                  )}
                 </div>
-              );
-            })}
-          </div>
-        )}
+              </div>
+            );
+          })}
+        </div>
+
+        <PaginationControls list={list} />
       </div>
     </AppShell>
   );

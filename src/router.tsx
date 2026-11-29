@@ -31,9 +31,11 @@ import { JobDone } from './screens/request/JobDone';
 import { RateHelper } from './screens/request/RateHelper';
 import { PayWithCash } from './screens/request/PayWithCash';
 import { ConfirmCashPaid } from './screens/request/ConfirmCashPaid';
+import { WaitingForHelper } from './screens/request/WaitingForHelper';
 import { NoHelpersAvailable } from './screens/request/NoHelpersAvailable';
 import { PaymentFailed } from './screens/request/PaymentFailed';
 import { CancelBooking } from './screens/request/CancelBooking';
+import { RescheduleBooking } from './screens/request/RescheduleBooking';
 import { ReportProblem } from './screens/request/ReportProblem';
 import { Safety } from './screens/request/Safety';
 import { HelperLayout } from './screens/helper/HelperLayout';
@@ -99,14 +101,16 @@ export const router = createBrowserRouter([
       { path: 'review', element: <ReviewAndPay /> },
       { path: 'pay-cash', element: <PayWithCash /> },
       { path: 'confirmed', element: <BookingConfirmed /> },
-      { path: 'tracking', element: <Tracking /> },
+      { path: 'waiting-for-helper/:bookingId?', element: <WaitingForHelper /> },
+      { path: 'tracking/:bookingId?', element: <Tracking /> },
       { path: 'in-progress', element: <JobInProgress /> },
       { path: 'job-done', element: <JobDone /> },
       { path: 'confirm-cash', element: <ConfirmCashPaid /> },
       { path: 'rate', element: <RateHelper /> },
       { path: 'no-helpers', element: <NoHelpersAvailable /> },
       { path: 'payment-failed', element: <PaymentFailed /> },
-      { path: 'cancel', element: <CancelBooking /> },
+      { path: 'cancel/:bookingId?', element: <CancelBooking /> },
+      { path: 'reschedule/:bookingId?', element: <RescheduleBooking /> },
       { path: 'report', element: <ReportProblem /> },
       { path: 'safety', element: <Safety /> },
     ],

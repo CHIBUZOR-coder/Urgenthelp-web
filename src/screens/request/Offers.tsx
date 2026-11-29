@@ -80,9 +80,16 @@ function OfferCard({ offer, best }: { offer: MatchCandidate; best: boolean }) {
     setError(null);
     setChoosing(true);
     try {
-      await selectHelperApi(bookingId, offer.helper_id, accessToken);
+      const result = await selectHelperApi(bookingId, offer.helper_id, accessToken);
       selectHelper(offer);
-      navigate('/request/review');
+      if (result.status === 'matched') {
+        navigate(`/request/waiting-for-helper/${bookingId}`);
+      } else if (['accepted', 'en_route', 'in_progress'].includes(result.status) && result.helper_id) {
+        navigate(`/request/tracking/${bookingId}`);
+      } else {
+        setError('This helper is no longer available. Please choose another.');
+        setChoosing(false);
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not select this helper. Please try again.');
       setChoosing(false);

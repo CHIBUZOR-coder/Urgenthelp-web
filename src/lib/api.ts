@@ -53,7 +53,24 @@ function extractErrorMessage(body: any): string {
   return 'Something went wrong. Please try again.';
 }
 
-async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+// Lets AuthContext plug itself into the stateless API layer without api.ts
+// importing React/context directly: a 401 on an authenticated call first
+// tries a silent token refresh-and-retry (so an expired access token with a
+// still-valid refresh token never surfaces to the user at all); only when
+// that also fails does it log the user out and surface a clear message,
+// instead of the raw "token is invalid or has expired" backend text.
+interface AuthHooks {
+  getRefreshToken: () => string | null;
+  onRefreshed: (tokens: TokenResponse) => void;
+  onSessionExpired: () => void;
+}
+let authHooks: AuthHooks | null = null;
+
+export function registerAuthHooks(hooks: AuthHooks) {
+  authHooks = hooks;
+}
+
+async function request<T>(path: string, options: RequestInit = {}, token?: string, isRetry = false): Promise<T> {
   const method = options.method ?? 'GET';
   const url = `${API_BASE_URL}${path}`;
   const requestId = Math.random().toString(36).slice(2, 10);
@@ -62,6 +79,18 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   console.log(`[UrgentHelp API] → ${requestId} ${method} ${path}`, redactBody(options.body));
 
   const controller = new AbortController();
+  let externallyAborted = false;
+  const abortFromCaller = () => {
+    externallyAborted = true;
+    controller.abort();
+  };
+  if (options.signal) {
+    if (options.signal.aborted) {
+      abortFromCaller();
+    } else {
+      options.signal.addEventListener('abort', abortFromCaller, { once: true });
+    }
+  }
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
 
@@ -81,6 +110,7 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
       },
     });
   } catch (err) {
+    if (externallyAborted) throw err;
     const durationMs = Date.now() - startedAt;
     if (err instanceof DOMException && err.name === 'AbortError') {
       console.error(`[UrgentHelp API] ✗ ${requestId} ${method} ${path} timed out after ${durationMs}ms`);
@@ -103,6 +133,28 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
 
   if (!res.ok) {
     console.error(`[UrgentHelp API] ✗ ${requestId} ${method} ${path} ${res.status} (${durationMs}ms)`, body);
+
+    // An expired/invalid access token on an authenticated call — try a
+    // silent refresh-and-retry once before giving up, so a still-valid
+    // refresh token never surfaces an error to the user at all.
+    if (res.status === 401 && token && !isRetry && authHooks) {
+      const refreshToken = authHooks.getRefreshToken();
+      if (refreshToken) {
+        try {
+          const refreshed = await request<TokenResponse>(
+            '/api/v1/auth/refresh',
+            { method: 'POST', body: JSON.stringify({ refresh_token: refreshToken }) }
+          );
+          authHooks.onRefreshed(refreshed);
+          return request<T>(path, options, refreshed.access_token, true);
+        } catch {
+          // Refresh token is also invalid/expired — fall through to session-expired below.
+        }
+      }
+      authHooks.onSessionExpired();
+      throw new ApiError(res.status, 'SESSION_EXPIRED', 'Your session has expired. Please log in again.');
+    }
+
     throw new ApiError(res.status, body?.code ?? 'UNKNOWN_ERROR', extractErrorMessage(body));
   }
 
@@ -458,6 +510,11 @@ export interface BookingResponse {
   latitude: number;
   longitude: number;
   notes: string | null;
+  // Per backend dev's spec — not deployed to the live server yet (confirmed
+  // against its OpenAPI schema on 2026-11-26: BookingResponse doesn't return
+  // this field today). Optional + response-side-only so reading it is a
+  // no-op until the backend ships it, and never sent back out on a request.
+  scheduled_at?: string | null;
   min_price: number | null;
   recommended_price: number | null;
   max_price: number | null;
@@ -499,8 +556,12 @@ export function getHelperBookings(params: GetBookingsParams, accessToken: string
   );
 }
 
-export function getBooking(bookingId: string, accessToken: string) {
-  return request<BookingResponse>(`/api/v1/bookings/${bookingId}`, {}, accessToken);
+export function getBooking(bookingId: string, accessToken: string, signal?: AbortSignal) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}`,
+    signal ? { signal } : {},
+    accessToken
+  );
 }
 
 export function acceptBooking(bookingId: string, accessToken: string) {
@@ -542,10 +603,18 @@ export interface CreateBookingRequest {
   duration_hours?: number;
   matching_mode?: 'auto' | 'manual';
   notes?: string | null;
+  // Timezone-aware ISO-8601 (e.g. "2026-11-28T09:00:00+01:00") — omit/null
+  // for "as soon as possible". See src/lib/booking.ts toScheduledAt(). Live
+  // on the backend as of 2026-11-26 (confirmed against its OpenAPI schema).
+  scheduled_at?: string | null;
 }
 
 export interface CreateBookingResponse extends BookingResponse {
   price_range: PriceRange;
+}
+
+export interface RescheduleBookingRequest {
+  scheduled_at: string;
 }
 
 export interface MatchCandidateSchema {
@@ -607,6 +676,17 @@ export function cancelBooking(bookingId: string, reason: string | null, accessTo
   return request<BookingResponse>(
     `/api/v1/bookings/${bookingId}/cancel`,
     { method: 'POST', body: JSON.stringify(reason ? { reason } : {}) },
+    accessToken
+  );
+}
+
+// Allowed only while a booking is requested, matched, or accepted. Resets it
+// back to requested with helper_id/offers cleared and price recalculated, so
+// the caller needs to route back into helper matching afterward.
+export function rescheduleBooking(bookingId: string, scheduledAt: string, accessToken: string) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/reschedule`,
+    { method: 'PATCH', body: JSON.stringify({ scheduled_at: scheduledAt } satisfies RescheduleBookingRequest) },
     accessToken
   );
 }
