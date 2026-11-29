@@ -19,9 +19,7 @@ export function HelperHome() {
   const areaLabel =
     profile?.address ||
     primaryArea ||
-    (profile?.latitude != null && profile?.longitude != null
-      ? `${profile.latitude.toFixed(5)}, ${profile.longitude.toFixed(5)}`
-      : '');
+    (profile?.latitude != null && profile?.longitude != null ? 'Location captured' : '');
   const [toggling, setToggling] = useState(false);
   const [toggleError, setToggleError] = useState<string | null>(null);
   const [pendingJob, setPendingJob] = useState<BookingResponse | null>(null);
