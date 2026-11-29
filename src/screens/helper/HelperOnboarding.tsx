@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { Pagination } from 'swiper/modules';
 import type { Swiper as SwiperType } from 'swiper';
-import { Bell, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import 'swiper/css';
 import 'swiper/css/pagination';
@@ -39,17 +39,8 @@ export function HelperOnboarding() {
         className="w-full"
       >
         <SwiperSlide className="px-5 md:px-8">
-          <div className="rounded-card-lg overflow-hidden bg-panel-2 h-[340px] relative flex flex-col justify-end p-3.5">
+          <div className="rounded-card-lg overflow-hidden bg-panel-2 h-[340px] relative">
             <img src="/figma/onboarding-1-helper-door.png" alt="" className="absolute inset-0 w-full h-full object-cover" />
-            <div className="relative bg-white rounded-[20px] p-3 flex items-center gap-3 shadow-card">
-              <span className="w-11 h-11 rounded-full bg-[#EDF2FC] flex items-center justify-center shrink-0">
-                <Bell className="w-5 h-5 text-brand" />
-              </span>
-              <div className="flex-1 min-w-0">
-                <div className="font-semibold text-ink text-base">New job nearby</div>
-                <div className="text-xs text-ink-soft mt-0.5">Deep clean · 1.2 km away</div>
-              </div>
-            </div>
           </div>
           <div className="mt-5">
             <h1 className="font-display font-semibold text-[28px] leading-[32px] tracking-[-0.0286em] text-ink">

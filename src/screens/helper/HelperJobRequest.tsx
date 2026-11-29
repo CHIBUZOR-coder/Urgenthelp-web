@@ -129,12 +129,6 @@ export function HelperJobRequest() {
               'Accept'
             )}
           </button>
-          {/* No backend support for price negotiation yet — this still leads to the
-              existing local-only counter-offer screen, which has no effect on the
-              real booking until the backend adds the endpoint. */}
-          <button onClick={() => navigate('/helper/counter-offer')} disabled={acting} className="btn btn-ghost w-full disabled:opacity-60">
-            Send a counter-offer
-          </button>
           <button onClick={() => respond('decline')} disabled={acting} className="text-ink-soft font-semibold text-sm disabled:opacity-60">
             Decline
           </button>

@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { UserRoundCheck } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
-import { CURRENT_JOB } from '@/mocks/helperJobs';
 
 export function HelperNotChosen() {
   const navigate = useNavigate();
@@ -13,7 +12,7 @@ export function HelperNotChosen() {
           <UserRoundCheck className="w-9 h-9 text-ink-faint" />
         </div>
         <h1 className="font-display font-semibold text-[28px] leading-[32px] tracking-[-0.0286em] text-ink mt-5">
-          {CURRENT_JOB.customerName.split(' ')[0]} chose another helper
+          This job was assigned to another helper
         </h1>
         <p className="text-ink-soft text-base mt-2 max-w-xs">
           Keep an eye out — new jobs come in all the time.

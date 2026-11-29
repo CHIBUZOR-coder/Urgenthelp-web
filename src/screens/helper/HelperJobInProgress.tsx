@@ -33,8 +33,7 @@ export function HelperJobInProgress() {
 
   async function markDone() {
     if (completing) return;
-    // No real booking to act on (e.g. reached via the local-only counter-offer
-    // path) — just move on without calling the API.
+    // Direct entry without a booking ID has no server-side job to complete.
     if (!accessToken || !bookingId) {
       navigate('/helper/job-done');
       return;

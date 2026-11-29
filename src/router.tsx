@@ -52,8 +52,6 @@ import { HelperPayout } from './screens/helper/HelperPayout';
 import { HelperUnderReview } from './screens/helper/HelperUnderReview';
 import { HelperHome } from './screens/helper/HelperHome';
 import { HelperJobRequest } from './screens/helper/HelperJobRequest';
-import { HelperCounterOffer } from './screens/helper/HelperCounterOffer';
-import { HelperOfferSent } from './screens/helper/HelperOfferSent';
 import { HelperJobWon } from './screens/helper/HelperJobWon';
 import { HelperNotChosen } from './screens/helper/HelperNotChosen';
 import { HelperNavigate } from './screens/helper/HelperNavigate';
@@ -132,12 +130,6 @@ export const router = createBrowserRouter([
       { path: 'under-review', element: <HelperUnderReview /> },
       { path: 'home', element: <HelperHome /> },
       { path: 'job-request/:bookingId', element: <HelperJobRequest /> },
-      { path: 'counter-offer', element: <HelperCounterOffer /> },
-      { path: 'offer-sent', element: <HelperOfferSent /> },
-      // job-won/job-in-progress/job-done also need a bookingId-less fallback:
-      // the local-only counter-offer -> offer-sent path (no backend support,
-      // kept reachable per product decision) never carries a real booking id.
-      { path: 'job-won', element: <HelperJobWon /> },
       { path: 'job-won/:bookingId', element: <HelperJobWon /> },
       { path: 'not-chosen', element: <HelperNotChosen /> },
       { path: 'navigate/:bookingId', element: <HelperNavigate /> },
