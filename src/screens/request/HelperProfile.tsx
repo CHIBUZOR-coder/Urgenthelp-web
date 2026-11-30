@@ -26,7 +26,7 @@ export function HelperProfile() {
       selectHelper(helper);
       if (result.status === 'matched') {
         navigate(`/request/waiting-for-helper/${bookingId}`);
-      } else if (['accepted', 'en_route', 'in_progress'].includes(result.status) && result.helper_id) {
+      } else if (['accepted', 'en_route', 'in_progress'].includes(result.status)) {
         navigate(`/request/tracking/${bookingId}`);
       } else {
         setError('This helper is no longer available. Please choose another.');

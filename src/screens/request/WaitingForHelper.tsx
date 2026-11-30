@@ -36,6 +36,11 @@ export function WaitingForHelper() {
       const booking: BookingResponse = await getBooking(bookingId, accessToken, controller.current.signal);
       failures.current = 0;
       setPersistentError(null);
+      const acceptedOffer =
+        Array.isArray(booking.offers) &&
+        booking.offers.some(
+          (offer) => offer.status === 'accepted' && (!booking.helper_id || offer.helper_id === booking.helper_id)
+        );
 
       if (booking.status === 'cancelled' || booking.status === 'disputed') {
         stopped.current = true;
@@ -44,11 +49,11 @@ export function WaitingForHelper() {
         return;
       }
 
-      if ((booking.status === 'accepted' || booking.status === 'en_route' || booking.status === 'in_progress') && booking.helper_id) {
+      if (booking.status === 'accepted' || booking.status === 'en_route' || booking.status === 'in_progress' || acceptedOffer) {
         stopAndNavigate(`/request/tracking/${bookingId}`);
         return;
       }
-      if (booking.status === 'completed' && booking.helper_id) {
+      if (booking.status === 'completed') {
         stopAndNavigate('/request/job-done');
         return;
       }

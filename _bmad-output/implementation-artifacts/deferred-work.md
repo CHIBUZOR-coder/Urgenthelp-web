@@ -7,3 +7,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-manual-helper-selection-and-tracking.md`
   summary: Add automated test infrastructure and lifecycle coverage for helper selection and polling.
   evidence: The project has no test script or test framework, so this requires a separate testing-tooling slice.
+- source_spec: `_bmad-output/implementation-artifacts/spec-customer-tracking-after-helper-accepts.md`
+  summary: Restore the accepted helper's name, avatar, and conversation context when tracking is reopened after a reload.
+  evidence: The booking offer exposes only a helper ID, the customer helper-profile endpoint is not present in the frontend API, and booking request context is memory-only.
+- source_spec: `_bmad-output/implementation-artifacts/spec-customer-tracking-after-helper-accepts.md`
+  summary: Add automated regression coverage for acceptance handoff when test infrastructure is introduced.
+  evidence: The repository has no configured test runner, so adding coverage requires a separate testing-tooling slice.
