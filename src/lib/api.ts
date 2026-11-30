@@ -24,8 +24,12 @@ function redactBody(raw: RequestInit['body']) {
   if (typeof raw !== 'string') return raw;
   try {
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && 'password' in parsed) {
-      return { ...parsed, password: '[redacted]' };
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const redacted = { ...parsed };
+      for (const key of ['password', 'account_number']) {
+        if (key in redacted) redacted[key] = '[redacted]';
+      }
+      return redacted;
     }
     return parsed;
   } catch {
@@ -469,6 +473,42 @@ export function updateHelperMe(payload: UpdateHelperProfilePayload, accessToken:
     { method: 'PUT', body: JSON.stringify(payload) },
     accessToken
   ).then(normalizeHelperProfile);
+}
+
+export interface SupportedBank {
+  name: string;
+  code: string;
+  slug: string;
+}
+
+export interface HelperBankAccount {
+  is_verified: boolean;
+  bank_code: string | null;
+  bank_name: string | null;
+  account_number_last4: string | null;
+  account_name: string | null;
+}
+
+export interface SetHelperBankAccountRequest {
+  bank_code: string;
+  bank_name: string;
+  account_number: string;
+}
+
+export function getSupportedBanks(accessToken: string) {
+  return request<SupportedBank[]>('/api/v1/payments/banks', {}, accessToken);
+}
+
+export function getHelperBankAccount(accessToken: string) {
+  return request<HelperBankAccount>('/api/v1/helpers/me/bank-account', {}, accessToken);
+}
+
+export function setHelperBankAccount(payload: SetHelperBankAccountRequest, accessToken: string) {
+  return request<HelperBankAccount>(
+    '/api/v1/helpers/me/bank-account',
+    { method: 'PUT', body: JSON.stringify(payload) },
+    accessToken
+  );
 }
 
 // --- Bookings (helper side only for now — customer-side create/match/select

@@ -14,6 +14,7 @@ export function HelperJobRequest() {
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [payoutRequired, setPayoutRequired] = useState(false);
 
   useEffect(() => {
     if (!accessToken || !bookingId) return;
@@ -27,6 +28,7 @@ export function HelperJobRequest() {
     if (!accessToken || !bookingId || acting) return;
     setActing(true);
     setError(null);
+    setPayoutRequired(false);
     try {
       const result = action === 'accept' ? await acceptBooking(bookingId, accessToken) : await declineBooking(bookingId, accessToken);
       if (action === 'decline') {
@@ -45,6 +47,7 @@ export function HelperJobRequest() {
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : `Could not ${action} this job. Please try again.`);
+      setPayoutRequired(action === 'accept' && err instanceof ApiError && err.code === 'HELPER_PAYOUT_ACCOUNT_REQUIRED');
     } finally {
       setActing(false);
     }
@@ -117,7 +120,22 @@ export function HelperJobRequest() {
           </div>
         )}
 
-        {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
+        {error && (
+          <div className="mt-4">
+            <p aria-live="polite" className="text-red-600 text-sm">{error}</p>
+            {payoutRequired && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (bookingId) navigate(`/helper/payout?bookingId=${encodeURIComponent(bookingId)}`);
+                }}
+                className="btn btn-ghost w-full mt-2"
+              >
+                Add and verify payout account
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
           <button onClick={() => respond('accept')} disabled={acting} className="btn btn-primary w-full disabled:opacity-60">
