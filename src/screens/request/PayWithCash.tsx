@@ -11,11 +11,6 @@ const CHANGES = [
 export function PayWithCash() {
   const navigate = useNavigate();
 
-  function confirmCash() {
-    // Cash reconciliation is not a supported backend operation.
-    navigate('/request/payment-failed');
-  }
-
   return (
     <FlowScreenShell>
       <FlowHeader title="Paying cash" />
@@ -45,11 +40,11 @@ export function PayWithCash() {
         </div>
 
         <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
-          <button onClick={confirmCash} className="btn btn-primary w-full">
-            Cash unavailable
+          <button onClick={() => navigate(-1)} className="btn btn-primary w-full">
+            Back to payment options
           </button>
-          <button onClick={() => navigate(-1)} className="btn btn-ghost w-full">
-            Go back
+          <button onClick={() => navigate('/bookings')} className="btn btn-ghost w-full">
+            Go to bookings
           </button>
         </div>
       </div>

@@ -7,7 +7,7 @@ import { PaginationControls } from '@/components/Pagination';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { useAuth } from '@/context/AuthContext';
 import { useBookingRequest } from '@/context/BookingRequestContext';
-import { getCustomerBookings, getBookingPaymentSummary, type BookingResponse, type BookingStatus, type PaymentStatus } from '@/lib/api';
+import { ApiError, getCustomerBookings, getBookingPaymentSummary, type BookingResponse, type BookingStatus, type PaymentStatus } from '@/lib/api';
 import { formatScheduleDisplay } from '@/lib/booking';
 
 const TABS = ['Upcoming', 'Past'] as const;
@@ -24,27 +24,79 @@ function statusBadge(status: BookingStatus) {
   return { text: 'Confirmed', className: 'bg-success/10 text-success' };
 }
 
-function PaymentStatusBadge({ bookingId, accessToken }: { bookingId: string; accessToken: string }) {
-  const [status, setStatus] = useState<PaymentStatus | 'loading' | 'unavailable'>('loading');
+function PaymentStatusBadge({
+  bookingId,
+  accessToken,
+  onPay,
+}: {
+  bookingId: string;
+  accessToken: string;
+  onPay: () => void;
+}) {
+  const [status, setStatus] = useState<PaymentStatus | 'loading' | 'not_started' | 'unavailable'>('loading');
+  const [authorizationUrl, setAuthorizationUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     getBookingPaymentSummary(bookingId, accessToken)
       .then((summary) => {
-        if (active) setStatus(summary.payment.status);
+        if (active) {
+          setStatus(summary.payment.status);
+          setAuthorizationUrl(summary.payment.authorization_url);
+          setError(null);
+        }
       })
-      .catch(() => {
-        if (active) setStatus('unavailable');
+      .catch((err: unknown) => {
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 404) {
+          setStatus('not_started');
+          setAuthorizationUrl(null);
+          setError(null);
+          return;
+        }
+        setStatus('unavailable');
+        setError(err instanceof ApiError ? err.message : 'Could not load payment status.');
       });
     return () => { active = false; };
-  }, [bookingId, accessToken]);
+  }, [bookingId, accessToken, refreshKey]);
 
   if (status === 'loading') return <span className="text-ink-faint text-xs">Checking payment…</span>;
-  if (status === 'unavailable') return <span className="text-ink-faint text-xs">Payment status unavailable</span>;
   return (
-    <span className="text-ink-soft text-xs capitalize">
-      Payment: {status}
-    </span>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+      {status === 'not_started' ? (
+        <span className="text-ink-soft">No payment recorded</span>
+      ) : status === 'unavailable' ? (
+        <span className="text-danger" role="alert">{error ?? 'Payment status unavailable'}</span>
+      ) : (
+        <span className="text-ink-soft capitalize">Payment: {status}</span>
+      )}
+      {status === 'unavailable' && (
+        <button type="button" onClick={() => setRefreshKey((key) => key + 1)} className="text-brand font-semibold underline">
+          Retry
+        </button>
+      )}
+      {status === 'pending' && authorizationUrl && (
+        <a
+          href={authorizationUrl}
+          onClick={() => sessionStorage.setItem('urgenthelp_pending_payment_booking', bookingId)}
+          className="text-brand font-semibold underline"
+        >
+          Continue checkout
+        </a>
+      )}
+      {(status === 'not_started' || status === 'failed') && (
+        <button type="button" onClick={onPay} className="text-brand font-semibold underline">
+          {status === 'failed' ? 'Try payment again' : 'Pay online'}
+        </button>
+      )}
+      {(status === 'pending' || status === 'failed') && (
+        <button type="button" onClick={() => setRefreshKey((key) => key + 1)} className="text-brand font-semibold underline">
+          Refresh status
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -80,6 +132,11 @@ export function Bookings() {
     } else {
       navigate(`/request/tracking/${b.id}`);
     }
+  }
+
+  function openPayment(b: BookingResponse) {
+    setBookingId(b.id);
+    navigate(`/request/review/${encodeURIComponent(b.id)}`);
   }
 
   if (list.initialLoading) {
@@ -133,11 +190,6 @@ export function Bookings() {
                     </span>
                     <span className="text-ink-faint text-xs">{b.id.slice(0, 8)}</span>
                   </div>
-                  {accessToken && (
-                    <div className="mt-2">
-                      <PaymentStatusBadge bookingId={b.id} accessToken={accessToken} />
-                    </div>
-                  )}
                   <div className="mt-3">
                     <div className="font-semibold text-ink text-base truncate">{b.category_name ?? 'Service request'}</div>
                   </div>
@@ -151,6 +203,15 @@ export function Bookings() {
                     {b.address}
                   </div>
                 </button>
+                {accessToken && ['accepted', 'en_route', 'in_progress'].includes(b.status) && (
+                  <div className="mt-3">
+                    <PaymentStatusBadge
+                      bookingId={b.id}
+                      accessToken={accessToken}
+                      onPay={() => openPayment(b)}
+                    />
+                  </div>
+                )}
                 <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
                   {(b.agreed_price ?? b.recommended_price) != null && (
                     <span className="font-display font-semibold text-base text-ink">

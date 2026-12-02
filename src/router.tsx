@@ -96,7 +96,7 @@ export const router = createBrowserRouter([
       { path: 'finding-helpers', element: <FindingHelpers /> },
       { path: 'offers', element: <Offers /> },
       { path: 'helper/:helperId', element: <HelperProfile /> },
-      { path: 'review', element: <ReviewAndPay /> },
+      { path: 'review/:bookingId?', element: <ReviewAndPay /> },
       { path: 'pay-cash', element: <PayWithCash /> },
       { path: 'confirmed', element: <BookingConfirmed /> },
       { path: 'payment-return/:bookingId?', element: <BookingConfirmed /> },

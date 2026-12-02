@@ -24,15 +24,15 @@ export function PaymentFailed() {
           <CircleAlert className="w-9 h-9 text-danger" />
         </div>
         <h1 className="font-display font-semibold text-[26px] leading-[30px] tracking-[-0.0286em] text-ink mt-5">
-          Your payment didn't go through
+          Payment not confirmed
         </h1>
         <p className="text-ink-soft text-base mt-2 max-w-xs">
-          The backend did not confirm this payment as paid. No successful charge is assumed.
+          The backend has not confirmed this payment as paid. Check the booking status before trying again.
         </p>
 
         <div className="mt-auto pb-8 pt-8 w-full flex flex-col gap-2.5">
-          <button onClick={() => navigate(-1)} className="btn btn-primary w-full">
-            Try again
+          <button onClick={() => navigate('/bookings')} className="btn btn-primary w-full">
+            Return to bookings
           </button>
         </div>
       </div>

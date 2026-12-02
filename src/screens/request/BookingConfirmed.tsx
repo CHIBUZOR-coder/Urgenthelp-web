@@ -1,37 +1,45 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Check, Calendar, MapPin, Lock, Info, CalendarPlus, MessageCircle } from 'lucide-react';
+import { Check, Lock, Info } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
-import { ApiError, getBookingPaymentSummary, type PaymentStatus } from '@/lib/api';
+import { ApiError, getBookingPaymentSummary, type PaymentDetailResponse, type PaymentStatus } from '@/lib/api';
 import { Spinner } from '@/components/Spinner';
 
 export function BookingConfirmed() {
   const navigate = useNavigate();
   const { bookingId: routeBookingId } = useParams<{ bookingId?: string }>();
   const [searchParams] = useSearchParams();
-  const { selectedHelper, selectedDate, selectedTime, bookingLocation, bookingId: contextBookingId } = useBookingRequest();
-  const { profile, accessToken } = useAuth();
+  const { bookingId: contextBookingId } = useBookingRequest();
+  const { accessToken } = useAuth();
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | 'unavailable'>('unavailable');
+  const [payment, setPayment] = useState<PaymentDetailResponse | null>(null);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
   const bookingId = routeBookingId ?? searchParams.get('booking_id') ?? contextBookingId ??
     sessionStorage.getItem('urgenthelp_pending_payment_booking');
   const isPaid = paymentStatus === 'paid';
 
   async function checkStatus() {
+    const currentRequestId = ++requestId.current;
     if (!bookingId || !accessToken) {
-      setPaymentStatus('unavailable');
-      setError('A booking identity is required to verify payment.');
-      setChecking(false);
+      if (currentRequestId === requestId.current) {
+        setPaymentStatus('unavailable');
+        setError('A booking identity is required to verify payment.');
+        setChecking(false);
+      }
       return;
     }
     setChecking(true);
     setError(null);
+    setPayment(null);
     try {
       const summary = await getBookingPaymentSummary(bookingId, accessToken);
+      if (currentRequestId !== requestId.current) return;
+      setPayment(summary.payment);
       setPaymentStatus(summary.payment.status);
       if (summary.payment.status !== 'paid') {
         setError(
@@ -41,22 +49,18 @@ export function BookingConfirmed() {
         );
       }
     } catch (err) {
+      if (currentRequestId !== requestId.current) return;
       setPaymentStatus('unavailable');
       setError(err instanceof ApiError ? err.message : 'Could not verify payment status. Please try again.');
     } finally {
-      setChecking(false);
+      if (currentRequestId === requestId.current) setChecking(false);
     }
   }
 
   useEffect(() => {
     void checkStatus();
+    return () => { requestId.current++; };
   }, [bookingId, accessToken]);
-  const helperFirst = selectedHelper?.display_name.split(' ')[0] ?? 'Adaeze';
-  const total = selectedHelper ? selectedHelper.price_quote + 800 : 22300;
-  const locationDisplay = bookingLocation
-    ? bookingLocation.address || 'Current location'
-    : profile?.address || 'Your saved address';
-
   return (
     <FlowScreenShell>
       <div className="px-5 md:px-8 pt-6 flex-1 flex flex-col">
@@ -70,11 +74,11 @@ export function BookingConfirmed() {
             {isPaid ? <Check className="w-11 h-11 text-white" /> : <Info className="w-11 h-11 text-amber-700" />}
           </motion.div>
           <h1 className="font-display font-semibold text-[40px] leading-[44px] tracking-[-0.0375em] text-ink mt-4">
-            {isPaid ? "You're booked" : 'Payment status'}
+            {isPaid ? 'Payment confirmed' : 'Payment status'}
           </h1>
           <p className="text-ink-soft text-base mt-2 max-w-xs">
             {isPaid
-              ? `${helperFirst} will arrive on ${selectedDate || 'Sat 4 Oct'} at ${selectedTime || '9:00 AM'}. We'll remind you the evening before.`
+              ? `The backend confirmed payment for booking ${bookingId?.slice(0, 8) ?? ''}.`
               : 'We can confirm this booking only after the backend reports payment as paid.'}
           </p>
           {!checking && !isPaid && error && (
@@ -93,58 +97,32 @@ export function BookingConfirmed() {
         </div>
 
         <div className="bg-panel border border-line rounded-card-lg p-4 mt-6">
-          <div className="flex items-center gap-3 py-3 border-b border-line">
-            <span className="w-10 h-10 rounded-full bg-[#EDF2FC] flex items-center justify-center shrink-0">
-              <Calendar className="w-5 h-5 text-brand" />
-            </span>
-            <div>
-              <div className="font-semibold text-ink text-sm">{selectedDate || 'Sat 4 Oct'} · {selectedTime || '9:00 AM'}</div>
-              <div className="text-ink-soft text-sm">About 4 hours</div>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 py-3 border-b border-line">
-            <span className="w-10 h-10 rounded-full bg-[#EDF2FC] flex items-center justify-center shrink-0">
-              <MapPin className="w-5 h-5 text-brand" />
-            </span>
-            <div>
-              <div className="font-semibold text-ink text-sm">{locationDisplay}</div>
-            </div>
-          </div>
           <div className="flex items-center gap-3 py-3">
             <span className="w-10 h-10 rounded-full bg-[#EDF2FC] flex items-center justify-center shrink-0">
               <Lock className="w-5 h-5 text-brand" />
             </span>
             <div>
-              <div className="font-semibold text-ink text-sm">₦{total.toLocaleString()} paid and held</div>
-              <div className="text-ink-soft text-sm">Released only when you confirm</div>
+              <div className="font-semibold text-ink text-sm">
+                {payment
+                  ? `₦${(payment.total_charged_kobo / 100).toLocaleString()}${isPaid ? ' paid' : ` · ${payment.status}`}`
+                  : 'Payment details unavailable'}
+              </div>
+              <div className="text-ink-soft text-sm">
+                {payment ? `Reference ${payment.reference}` : 'Refresh payment status to try again.'}
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="bg-panel-2 rounded-card-lg p-3.5 flex items-center gap-3 mt-4">
-          <Info className="w-5 h-5 text-ink-soft shrink-0" />
-          <p className="text-ink-soft text-sm">
-            {helperFirst} will message you once they're on the way.
-          </p>
-        </div>
-
         <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
-          <button onClick={() => navigate('/request/tracking')} className="btn btn-primary w-full">
-            Track this booking
+          {bookingId && (
+            <button onClick={() => navigate(`/request/tracking/${encodeURIComponent(bookingId)}`)} className="btn btn-primary w-full">
+              Track this booking
+            </button>
+          )}
+          <button onClick={() => navigate('/bookings')} className="btn btn-ghost w-full">
+            Back to bookings
           </button>
-          <div className="flex gap-2.5">
-            <button className="flex-1 h-11 rounded-full bg-panel-2 text-brand text-sm font-bold flex items-center justify-center gap-1.5">
-              <CalendarPlus className="w-4 h-4" />
-              Add to calendar
-            </button>
-            <button
-              onClick={() => navigate('/chat/adaeze-okafor')}
-              className="flex-1 h-11 rounded-full bg-panel-2 text-brand text-sm font-bold flex items-center justify-center gap-1.5"
-            >
-              <MessageCircle className="w-4 h-4" />
-              Message
-            </button>
-          </div>
         </div>
       </div>
     </FlowScreenShell>

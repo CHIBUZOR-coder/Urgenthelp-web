@@ -4,12 +4,10 @@ import { PaginationControls } from '@/components/Pagination';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { useAuth } from '@/context/AuthContext';
 import { getPayouts, type PayoutResponse } from '@/lib/api';
-import { DAILY_EARNINGS } from '@/mocks/helperEarnings';
 import { Spinner } from '@/components/Spinner';
 
 export function HelperEarnings() {
   const { accessToken } = useAuth();
-  const max = Math.max(...DAILY_EARNINGS.map((d) => d.amount), 1);
   const payouts = usePaginatedList<PayoutResponse>({
     resetKey: 'payout-history',
     pageSize: 10,
@@ -28,41 +26,31 @@ export function HelperEarnings() {
         <div className="bg-brand rounded-card-lg p-5 mt-4">
           <span className="text-white/80 text-sm">Payout history</span>
           <div className="font-display font-semibold text-[30px] leading-[36px] text-white mt-1">
-            {payouts.initialLoading ? 'Loading…' : `${payouts.total} payout${payouts.total === 1 ? '' : 's'}`}
+            {!accessToken ? 'Sign in required' : payouts.initialLoading ? 'Loading…' : `${payouts.total} payout${payouts.total === 1 ? '' : 's'}`}
           </div>
         </div>
 
-        <h2 className="font-display font-semibold text-lg text-ink mt-6">This week</h2>
-        <div className="bg-panel border border-line rounded-card-lg p-4 mt-3 flex items-end gap-3 h-36">
-          {DAILY_EARNINGS.map((d) => (
-            <div key={d.day} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
-              <div
-                className={`w-full rounded-lg ${d.amount > 0 ? 'bg-brand' : 'bg-panel-2'}`}
-                style={{ height: `${Math.max(6, (d.amount / max) * 100)}%` }}
-              />
-              <span className="text-ink-faint text-xs">{d.day}</span>
-            </div>
-          ))}
+        {!accessToken && (
+          <div className="bg-amber-50 rounded-card-lg p-4 mt-4 text-amber-800 text-sm" role="alert">
+            Sign in as a helper to view payout history.
+          </div>
+        )}
+        <div className="bg-panel-2 rounded-card-lg p-4 mt-4 text-ink-soft text-sm">
+          The backend currently provides payout history, but no weekly earnings breakdown.
         </div>
 
         <h2 className="font-display font-semibold text-lg text-ink mt-6">Recent payouts</h2>
-        {payouts.initialLoading && (
+        {accessToken && payouts.initialLoading && (
           <div className="mt-3 rounded-card-lg bg-panel border border-line p-6 flex justify-center text-ink-soft">
             <Spinner className="w-5 h-5" />
           </div>
         )}
-        {payouts.error && !payouts.initialLoading && (
-          <div className="mt-3 rounded-card-lg bg-red-50 p-4 text-sm text-red-700" role="alert">
-            {payouts.error}{' '}
-            <button type="button" onClick={payouts.retry} className="font-semibold underline">Retry</button>
-          </div>
-        )}
-        {!payouts.initialLoading && !payouts.error && payouts.items.length === 0 && (
+        {accessToken && !payouts.initialLoading && !payouts.error && payouts.items.length === 0 && (
           <div className="mt-3 rounded-card-lg bg-panel border border-line p-6 text-center text-ink-soft text-sm">
             No payouts yet.
           </div>
         )}
-        {payouts.items.length > 0 && (
+        {accessToken && payouts.items.length > 0 && (
           <div className="flex flex-col divide-y divide-line bg-panel border border-line rounded-card-lg mt-3 px-4">
             {payouts.items.map((p) => (
               <div key={p.id} className="flex items-center gap-3 py-3.5">
@@ -70,9 +58,14 @@ export function HelperEarnings() {
                   {p.status === 'success' ? <ArrowDownLeft className="w-[18px] h-[18px]" /> : <ArrowUpRight className="w-[18px] h-[18px]" />}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-ink text-sm truncate capitalize">{p.status}</div>
+                  <div className={`font-semibold text-sm truncate capitalize ${
+                    p.status === 'success' ? 'text-emerald-700' :
+                    p.status === 'failed' ? 'text-danger' :
+                    p.status === 'processing' ? 'text-blue-700' : 'text-amber-700'
+                  }`}>{p.status}</div>
                   <div className="text-ink-soft text-xs">
                     Ref {p.transfer_reference}
+                    {` · Created ${new Date(p.created_at).toLocaleDateString()}`}
                     {p.settled_at ? ` · Settled ${new Date(p.settled_at).toLocaleDateString()}` : ''}
                     {p.failure_reason ? ` · ${p.failure_reason}` : ''}
                   </div>
@@ -82,7 +75,7 @@ export function HelperEarnings() {
             ))}
           </div>
         )}
-        <PaginationControls list={payouts} />
+        {accessToken && <PaginationControls list={payouts} />}
       </div>
     </AppShell>
   );
