@@ -2,23 +2,18 @@ import { useNavigate } from 'react-router-dom';
 import { Banknote, CircleCheck, TriangleAlert, ShieldOff, Gift } from 'lucide-react';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
-import { useBookingRequest } from '@/context/BookingRequestContext';
-
 const CHANGES = [
-  { icon: CircleCheck, text: "You'll pay Adaeze directly, in cash, once the job is done.", tone: 'good' as const },
-  { icon: CircleCheck, text: "You'll confirm the cash payment in the app so your booking history stays accurate.", tone: 'good' as const },
-  { icon: ShieldOff, text: "No card protection on this booking — we can't automatically refund a cash payment.", tone: 'warn' as const },
-  { icon: Gift, text: 'Tipping is still optional and happens in cash too.', tone: 'good' as const },
+  { icon: CircleCheck, text: 'Cash reconciliation is not available from the backend.', tone: 'good' as const },
+  { icon: ShieldOff, text: 'This app cannot record or confirm a cash payment.', tone: 'warn' as const },
+  { icon: Gift, text: 'No cash payment operation is advertised as complete.', tone: 'good' as const },
 ];
 
 export function PayWithCash() {
   const navigate = useNavigate();
-  const { selectedHelper, setPaymentMethod } = useBookingRequest();
-  const helperName = selectedHelper?.display_name ?? 'Adaeze';
 
   function confirmCash() {
-    setPaymentMethod('cash');
-    navigate('/request/confirmed');
+    // Cash reconciliation is not a supported backend operation.
+    navigate('/request/payment-failed');
   }
 
   return (
@@ -29,10 +24,10 @@ export function PayWithCash() {
           <Banknote className="w-7 h-7 text-brand" />
         </div>
         <h1 className="font-display font-semibold text-[26px] leading-[30px] tracking-[-0.0286em] text-ink mt-4">
-          Paying cash? Here's what changes
+          Cash payment unavailable
         </h1>
         <p className="text-ink-soft text-base mt-2">
-          You can still book {helperName.split(' ')[0]} and pay her directly when the job is done.
+          The backend does not support cash reconciliation for a booking.
         </p>
 
         <div className="flex flex-col gap-3 mt-6">
@@ -46,12 +41,12 @@ export function PayWithCash() {
 
         <div className="bg-amber-50 rounded-card-lg p-3.5 flex items-center gap-3 mt-4">
           <TriangleAlert className="w-5 h-5 text-amber-600 shrink-0" />
-          <p className="text-amber-800 text-sm">Have exactly ₦{(selectedHelper?.price_quote ?? 21500).toLocaleString()} ready — helpers can't always make change.</p>
+          <p className="text-amber-800 text-sm">Do not continue as though a cash payment was recorded.</p>
         </div>
 
         <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
           <button onClick={confirmCash} className="btn btn-primary w-full">
-            Continue with cash
+            Cash unavailable
           </button>
           <button onClick={() => navigate(-1)} className="btn btn-ghost w-full">
             Go back

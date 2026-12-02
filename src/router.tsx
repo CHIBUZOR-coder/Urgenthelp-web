@@ -99,6 +99,7 @@ export const router = createBrowserRouter([
       { path: 'review', element: <ReviewAndPay /> },
       { path: 'pay-cash', element: <PayWithCash /> },
       { path: 'confirmed', element: <BookingConfirmed /> },
+      { path: 'payment-return/:bookingId?', element: <BookingConfirmed /> },
       { path: 'waiting-for-helper/:bookingId?', element: <WaitingForHelper /> },
       { path: 'tracking/:bookingId?', element: <Tracking /> },
       { path: 'in-progress', element: <JobInProgress /> },

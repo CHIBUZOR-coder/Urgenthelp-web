@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { X, CircleAlert, Banknote } from 'lucide-react';
+import { X, CircleAlert } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 
 export function PaymentFailed() {
@@ -27,16 +27,12 @@ export function PaymentFailed() {
           Your payment didn't go through
         </h1>
         <p className="text-ink-soft text-base mt-2 max-w-xs">
-          Your card issuer declined the charge for Visa •••• 4821. No money has left your account.
+          The backend did not confirm this payment as paid. No successful charge is assumed.
         </p>
 
         <div className="mt-auto pb-8 pt-8 w-full flex flex-col gap-2.5">
           <button onClick={() => navigate(-1)} className="btn btn-primary w-full">
             Try again
-          </button>
-          <button onClick={() => navigate('/request/pay-cash')} className="btn btn-ghost w-full gap-2">
-            <Banknote className="w-[18px] h-[18px]" />
-            Pay cash instead
           </button>
         </div>
       </div>

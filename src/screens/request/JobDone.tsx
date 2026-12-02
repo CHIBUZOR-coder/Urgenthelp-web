@@ -22,7 +22,7 @@ export function JobDone() {
 
   function release() {
     if (isCash) {
-      navigate('/request/confirm-cash');
+      navigate('/request/pay-cash');
       return;
     }
     setReleasing(true);

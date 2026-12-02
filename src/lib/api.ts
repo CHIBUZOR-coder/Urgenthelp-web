@@ -511,6 +511,103 @@ export function setHelperBankAccount(payload: SetHelperBankAccountRequest, acces
   );
 }
 
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+
+export interface InitiatePaymentRequest {
+  booking_id: string;
+}
+
+export interface InitiatePaymentResponse {
+  payment_id: string;
+  booking_id: string;
+  reference: string;
+  provider: 'paystack' | 'flutterwave';
+  currency: string;
+  status: PaymentStatus;
+  authorization_url: string;
+  amount_kobo: number;
+  customer_fee_kobo: number;
+  total_charged_kobo: number;
+  amount_ngn: number;
+  customer_fee_ngn: number;
+  total_charged_ngn: number;
+}
+
+export interface PaymentDetailResponse {
+  id: string;
+  booking_id: string;
+  customer_id: string;
+  reference: string;
+  provider: 'paystack' | 'flutterwave';
+  currency: string;
+  status: PaymentStatus;
+  amount_kobo: number;
+  customer_fee_kobo: number;
+  total_charged_kobo: number;
+  platform_commission_kobo: number;
+  helper_payout_kobo: number;
+  authorization_url: string | null;
+  gateway_reference: string | null;
+  paid_at: string | null;
+  refunded_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type PayoutStatus = 'pending' | 'processing' | 'success' | 'failed';
+
+export interface PayoutResponse {
+  id: string;
+  payment_id: string;
+  booking_id: string;
+  helper_id: string;
+  amount_kobo: number;
+  amount_ngn: number;
+  transfer_reference: string;
+  transfer_code: string | null;
+  status: PayoutStatus;
+  failure_reason: string | null;
+  settled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BookingPaymentSummaryResponse {
+  payment: PaymentDetailResponse;
+  payout: PayoutResponse | null;
+}
+
+export interface PaginatedPayoutsResponse {
+  items: PayoutResponse[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export function initiatePayment(bookingId: string, accessToken: string) {
+  return request<InitiatePaymentResponse>(
+    '/api/v1/payments/initiate',
+    { method: 'POST', body: JSON.stringify({ booking_id: bookingId } satisfies InitiatePaymentRequest) },
+    accessToken
+  );
+}
+
+export function getBookingPaymentSummary(bookingId: string, accessToken: string) {
+  return request<BookingPaymentSummaryResponse>(
+    `/api/v1/payments/bookings/${encodeURIComponent(bookingId)}`,
+    {},
+    accessToken
+  );
+}
+
+export function getPayouts(page: number, pageSize: number, accessToken: string) {
+  return request<PaginatedPayoutsResponse>(
+    `/api/v1/payments/payouts?page=${page}&page_size=${pageSize}`,
+    {},
+    accessToken
+  );
+}
+
 // --- Bookings (helper side only for now — customer-side create/match/select
 // comes in a later pass) ---
 

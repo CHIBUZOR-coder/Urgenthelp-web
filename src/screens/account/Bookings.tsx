@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, MapPin } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
@@ -7,7 +7,7 @@ import { PaginationControls } from '@/components/Pagination';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { useAuth } from '@/context/AuthContext';
 import { useBookingRequest } from '@/context/BookingRequestContext';
-import { getCustomerBookings, type BookingResponse, type BookingStatus } from '@/lib/api';
+import { getCustomerBookings, getBookingPaymentSummary, type BookingResponse, type BookingStatus, type PaymentStatus } from '@/lib/api';
 import { formatScheduleDisplay } from '@/lib/booking';
 
 const TABS = ['Upcoming', 'Past'] as const;
@@ -22,6 +22,30 @@ function statusBadge(status: BookingStatus) {
   if (status === 'completed') return { text: 'Completed', className: 'bg-panel-2 text-ink-soft' };
   if (status === 'cancelled' || status === 'disputed') return { text: 'Cancelled', className: 'bg-rose-50 text-rose-700' };
   return { text: 'Confirmed', className: 'bg-success/10 text-success' };
+}
+
+function PaymentStatusBadge({ bookingId, accessToken }: { bookingId: string; accessToken: string }) {
+  const [status, setStatus] = useState<PaymentStatus | 'loading' | 'unavailable'>('loading');
+
+  useEffect(() => {
+    let active = true;
+    getBookingPaymentSummary(bookingId, accessToken)
+      .then((summary) => {
+        if (active) setStatus(summary.payment.status);
+      })
+      .catch(() => {
+        if (active) setStatus('unavailable');
+      });
+    return () => { active = false; };
+  }, [bookingId, accessToken]);
+
+  if (status === 'loading') return <span className="text-ink-faint text-xs">Checking payment…</span>;
+  if (status === 'unavailable') return <span className="text-ink-faint text-xs">Payment status unavailable</span>;
+  return (
+    <span className="text-ink-soft text-xs capitalize">
+      Payment: {status}
+    </span>
+  );
 }
 
 export function Bookings() {
@@ -109,6 +133,11 @@ export function Bookings() {
                     </span>
                     <span className="text-ink-faint text-xs">{b.id.slice(0, 8)}</span>
                   </div>
+                  {accessToken && (
+                    <div className="mt-2">
+                      <PaymentStatusBadge bookingId={b.id} accessToken={accessToken} />
+                    </div>
+                  )}
                   <div className="mt-3">
                     <div className="font-semibold text-ink text-base truncate">{b.category_name ?? 'Service request'}</div>
                   </div>

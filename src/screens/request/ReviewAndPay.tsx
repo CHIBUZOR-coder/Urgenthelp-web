@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CreditCard, Wallet, Banknote, ShieldCheck, Lock } from 'lucide-react';
+import { CreditCard, ShieldCheck, Lock } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
+import { ApiError, getBooking, initiatePayment, type InitiatePaymentResponse } from '@/lib/api';
 
 function StepHeader() {
   const navigate = useNavigate();
@@ -25,20 +26,45 @@ function StepHeader() {
 
 export function ReviewAndPay() {
   const navigate = useNavigate();
-  const { selectedHelper, selectedDate, selectedTime, setPaymentMethod } = useBookingRequest();
-  const { profile } = useAuth();
-  const [method, setMethod] = useState<'card' | 'wallet'>('card');
+  const { selectedHelper, selectedDate, selectedTime, setPaymentMethod, bookingLocation, bookingId } = useBookingRequest();
+  const { profile, accessToken } = useAuth();
+  const [method] = useState<'card'>('card');
   const [paying, setPaying] = useState(false);
+  const [checkout, setCheckout] = useState<InitiatePaymentResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const helperName = selectedHelper?.display_name ?? 'Adaeze';
   const servicePrice = selectedHelper?.price_quote ?? 21500;
   const protection = 800;
-  const total = servicePrice + protection;
+  const fallbackTotal = servicePrice + protection;
+  const locationDisplay = bookingLocation
+    ? bookingLocation.address || 'Current location'
+    : profile?.address || 'Your saved address';
 
-  function pay() {
+  async function pay() {
+    if (!bookingId || !accessToken) {
+      setError('A live booking is required before payment can start.');
+      return;
+    }
     setPaying(true);
+    setError(null);
     setPaymentMethod(method);
-    setTimeout(() => navigate('/request/confirmed'), 900);
+    try {
+      const booking = await getBooking(bookingId, accessToken);
+      if (!['accepted', 'en_route', 'in_progress'].includes(booking.status)) {
+        throw new ApiError(409, 'NOT_ELIGIBLE', 'This booking is not eligible for payment yet.');
+      }
+      const response = await initiatePayment(bookingId, accessToken);
+      setCheckout(response);
+      if (!response.authorization_url) {
+        throw new ApiError(502, 'NO_CHECKOUT_URL', 'The payment provider did not return a checkout URL.');
+      }
+      sessionStorage.setItem('urgenthelp_pending_payment_booking', response.booking_id);
+      window.location.assign(response.authorization_url);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not start payment. Please try again.');
+      setPaying(false);
+    }
   }
 
   return (
@@ -52,7 +78,7 @@ export function ReviewAndPay() {
             <div className="text-ink-soft text-sm mt-0.5">
               {selectedDate || 'Sat 4 Oct'} · {selectedTime || '9:00 AM'} · about 4 hrs
             </div>
-            <div className="text-ink-soft text-sm">{profile?.address || '12 Admiralty Way, Lekki Phase 1'}</div>
+            <div className="text-ink-soft text-sm">{locationDisplay}</div>
           </div>
         </div>
 
@@ -60,7 +86,6 @@ export function ReviewAndPay() {
         <div className="flex flex-col gap-2.5 mt-3">
           <button
             type="button"
-            onClick={() => setMethod('card')}
             className={`flex items-center gap-3 p-4 rounded-card-lg border text-left ${
               method === 'card' ? 'border-2 border-brand bg-panel' : 'border-line bg-panel'
             }`}
@@ -70,55 +95,33 @@ export function ReviewAndPay() {
             </span>
             <span className="flex-1 min-w-0">
               <span className="block font-semibold text-ink text-base">Card or bank transfer</span>
-              <span className="block text-ink-soft text-sm">Visa •••• 4821</span>
+              <span className="block text-ink-soft text-sm">Secure Paystack checkout</span>
             </span>
             <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${method === 'card' ? 'border-brand' : 'border-line'}`}>
               {method === 'card' && <span className="w-3 h-3 rounded-full bg-brand" />}
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setMethod('wallet')}
-            className={`flex items-center gap-3 p-4 rounded-card-lg border text-left ${
-              method === 'wallet' ? 'border-2 border-brand bg-panel' : 'border-line bg-panel'
-            }`}
-          >
-            <span className="w-10 h-10 rounded-full bg-panel-2 flex items-center justify-center shrink-0">
-              <Wallet className="w-5 h-5 text-ink-soft" />
-            </span>
-            <span className="flex-1 min-w-0">
-              <span className="block font-semibold text-ink text-base">Urgent Help wallet</span>
-              <span className="block text-ink-soft text-sm">Balance ₦5,200 — not enough</span>
-            </span>
-            <span className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 ${method === 'wallet' ? 'border-brand' : 'border-line'}`}>
-              {method === 'wallet' && <span className="w-3 h-3 rounded-full bg-brand" />}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigate('/request/pay-cash')}
-            className="flex items-center gap-2 text-brand font-semibold text-sm self-start"
-          >
-            <Banknote className="w-[18px] h-[18px]" />
-            Pay cash instead
-          </button>
+          <p className="text-ink-soft text-sm px-1">
+            Wallet and cash checkout are not currently available.
+          </p>
         </div>
 
         <div className="bg-panel border border-line rounded-card-lg p-4 mt-6">
           <div className="flex justify-between text-sm">
             <span className="text-ink-soft">Service (Adaeze's offer)</span>
-            <span className="font-semibold text-ink">₦{servicePrice.toLocaleString()}</span>
+            <span className="font-semibold text-ink">₦{(checkout?.amount_ngn ?? servicePrice).toLocaleString()}</span>
           </div>
           <div className="flex justify-between text-sm mt-3">
             <span className="text-ink-soft">Service protection</span>
-            <span className="font-semibold text-ink">₦{protection.toLocaleString()}</span>
+            <span className="font-semibold text-ink">₦{(checkout?.customer_fee_ngn ?? protection).toLocaleString()}</span>
           </div>
           <div className="h-px bg-line my-3" />
           <div className="flex justify-between">
             <span className="font-semibold text-ink text-base">Total</span>
-            <span className="font-display font-semibold text-xl text-ink">₦{total.toLocaleString()}</span>
+            <span className="font-display font-semibold text-xl text-ink">
+              ₦{(checkout?.total_charged_ngn ?? fallbackTotal).toLocaleString()}
+            </span>
           </div>
         </div>
 
@@ -133,12 +136,14 @@ export function ReviewAndPay() {
         </div>
 
         <div className="mt-auto pb-8 pt-8 flex flex-col items-center gap-3">
+          {error && (
+            <div className="w-full rounded-card-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
+              {error}
+            </div>
+          )}
           <button onClick={pay} disabled={paying} className="btn btn-primary w-full disabled:opacity-60 gap-2">
             {paying ? <Spinner className="w-[18px] h-[18px]" /> : <Lock className="w-[18px] h-[18px]" />}
-            {paying ? 'Processing…' : `Pay ₦${total.toLocaleString()}`}
-          </button>
-          <button type="button" onClick={() => navigate('/request/payment-failed')} className="text-ink-soft font-semibold text-sm">
-            Trouble paying?
+            {paying ? 'Processing…' : `Pay ₦${(checkout?.total_charged_ngn ?? fallbackTotal).toLocaleString()}`}
           </button>
         </div>
       </div>
