@@ -2,32 +2,27 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
-import { readOnboardingProgress } from '@/context/AuthSetupContext';
-
-// Maps a resumed pre-verification step to where to land. "verify" resumes to
-// "name" rather than the OTP screen itself — codes are short-lived and there's
-// no client-side resend-on-mount, so re-running register() (idempotent via the
-// existing AUTH_PHONE_TAKEN -> /welcome-back fallback) is the safer target.
-function resumePath(role: 'customer' | 'helper', step: 'phone' | 'name' | 'verify') {
-  const target = step === 'verify' ? 'name' : step;
-  return role === 'helper' ? `/helper/${target}` : `/${target}`;
-}
 
 export function Splash() {
   const navigate = useNavigate();
   const { isAuthenticated, role, lastKnownPhone } = useAuth();
 
   useEffect(() => {
-    const inProgress = isAuthenticated ? null : readOnboardingProgress();
+    // Landing on '/welcome-back' (a remembered phone) vs '/choose-role' (a
+    // fresh visitor) is just a smart default, not a hidden fork — both
+    // screens link to the other (Login's "Create an account" and
+    // ChooseRole's role cards), so neither the register path nor the other
+    // role ever becomes unreachable from here. A signup attempt always
+    // restarts at '/choose-role' rather than silently resuming a past
+    // (possibly different-role) attempt, so the role the user taps always
+    // wins.
     const destination = isAuthenticated
       ? role === 'helper'
         ? '/helper/home'
         : '/home'
-      : inProgress
-        ? resumePath(inProgress.role, inProgress.step)
-        : lastKnownPhone
-          ? '/welcome-back'
-          : '/choose-role';
+      : lastKnownPhone
+        ? '/welcome-back'
+        : '/choose-role';
     const t = setTimeout(() => navigate(destination), 1800);
     return () => clearTimeout(t);
   }, [navigate, isAuthenticated, role, lastKnownPhone]);

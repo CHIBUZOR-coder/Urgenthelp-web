@@ -10,8 +10,6 @@ const ROLES = [
     title: 'I need help',
     desc: 'Book trusted cleaners, plumbers and electricians near you.',
     to: '/onboarding',
-    demoTo: '/home',
-    demoLabel: 'Demo customer account',
   },
   {
     role: 'helper' as const,
@@ -19,8 +17,6 @@ const ROLES = [
     title: 'I want to earn',
     desc: 'Pick up jobs near you and get paid fast, on your schedule.',
     to: '/helper/onboarding',
-    demoTo: '/helper/home',
-    demoLabel: 'Demo helper account',
   },
 ];
 
@@ -60,17 +56,6 @@ export function ChooseRole() {
               <ArrowRight className="w-5 h-5 text-ink-faint shrink-0" />
             </button>
           ))}
-        </div>
-
-        <div className="mt-auto pb-8 pt-8">
-          <p className="text-center text-xs text-ink-faint mb-3">Just exploring? Jump straight into a demo account</p>
-          <div className="flex gap-2.5">
-            {ROLES.map((r) => (
-              <button key={r.demoTo} type="button" onClick={() => navigate(r.demoTo)} className="btn btn-ghost flex-1 text-sm px-2">
-                {r.demoLabel}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
     </FlowScreenShell>

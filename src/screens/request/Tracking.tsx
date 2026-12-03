@@ -50,7 +50,7 @@ export function Tracking() {
       } else if (booking.status === 'completed') {
         stopAndNavigate('/request/job-done');
       } else if (booking.status === 'in_progress') {
-        stopAndNavigate('/request/in-progress');
+        stopAndNavigate(`/request/in-progress/${bookingId}`);
       } else if (booking.status === 'en_route') {
         setServerStatus('en_route');
       } else if (booking.status === 'accepted' || acceptedOffer) {
@@ -135,7 +135,7 @@ export function Tracking() {
             </div>
           </div>
           {selectedHelper && (
-            <button onClick={() => navigate(`/chat/${selectedHelper.helper_id}`)} aria-label="Message" className="w-11 h-11 rounded-full bg-panel-2 flex items-center justify-center text-ink shrink-0">
+            <button onClick={() => bookingId && navigate(`/chat/${bookingId}`)} aria-label="Message" className="w-11 h-11 rounded-full bg-panel-2 flex items-center justify-center text-ink shrink-0">
               <MessageCircle className="w-5 h-5" />
             </button>
           )}

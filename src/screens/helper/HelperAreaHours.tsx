@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Navigation } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
+import { LocationPicker, type LocationValue } from '@/components/location/LocationPicker';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
 import { getHelperMe, updateHelperMe, ApiError, type AvailabilitySchedule } from '@/lib/api';
@@ -28,16 +29,15 @@ export function HelperAreaHours() {
   const { accessToken, profile, updateProfile } = useAuth();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [locating, setLocating] = useState(false);
   // Without real coordinates, the matching engine has nothing to compute
   // distance against — a helper with null lat/lng can't match any customer,
   // regardless of how similar the address text looks. This was previously
   // missing entirely (address text was sent, coordinates never were). Seeded
-  // from the saved profile so re-saving without re-tapping "use my location"
-  // doesn't null out a location that was previously captured.
-  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(() =>
-    profile?.latitude != null && profile?.longitude != null
-      ? { latitude: profile.latitude, longitude: profile.longitude }
+  // from the saved profile so re-saving without re-picking a location doesn't
+  // null out a location that was previously captured.
+  const [location, setLocation] = useState<LocationValue | null>(() =>
+    profile?.address && profile?.latitude != null && profile?.longitude != null
+      ? { address: profile.address, latitude: profile.latitude, longitude: profile.longitude, nearestLandmark: null }
       : null
   );
   // A profile with an address already on it means this is an edit of an
@@ -60,6 +60,9 @@ export function HelperAreaHours() {
     getHelperMe(accessToken)
       .then((helper) => {
         setArea({ radiusKm: helper.service_radius_km });
+        if (helper.nearest_landmark) {
+          setLocation((current) => (current ? { ...current, nearestLandmark: helper.nearest_landmark } : current));
+        }
         if (helper.availability_schedule) {
           // Reconcile against the default Mon-Fri the context starts with:
           // flip on anything the backend has that isn't already on, and flip
@@ -77,28 +80,13 @@ export function HelperAreaHours() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function useMyLocation() {
-    if (!navigator.geolocation) {
-      setError('Location services are not available in this browser.');
-      return;
-    }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const nextCoords = { latitude: position.coords.latitude, longitude: position.coords.longitude };
-        setCoords(nextCoords);
-        setLocating(false);
-      },
-      () => {
-        setLocating(false);
-        setError('Could not detect your location. Please allow location access and try again.');
-      },
-      { timeout: 4000 }
-    );
+  function handleLocationChange(next: LocationValue) {
+    setLocation(next);
+    setArea({ primaryArea: next.address ?? 'Current location' });
   }
 
   async function continueToNext() {
-    if (!accessToken) return;
+    if (!accessToken || !location) return;
     setError(null);
     setSaving(true);
     try {
@@ -108,14 +96,15 @@ export function HelperAreaHours() {
       }
       await Promise.all([
         updateProfile({
-          address: primaryArea.trim() || null,
+          address: location.address,
           address_type: 'work',
-          // coords is seeded from the saved profile, so this only goes back
-          // to null if the account never had a location captured at all.
-          latitude: coords?.latitude ?? null,
-          longitude: coords?.longitude ?? null,
+          latitude: location.latitude,
+          longitude: location.longitude,
         }),
-        updateHelperMe({ service_radius_km: radiusKm, availability_schedule }, accessToken),
+        updateHelperMe(
+          { service_radius_km: radiusKm, availability_schedule, nearest_landmark: location.nearestLandmark || null },
+          accessToken
+        ),
       ]);
       if (isEditingExisting) navigate(-1);
       else navigate('/helper/verify-identity');
@@ -136,28 +125,16 @@ export function HelperAreaHours() {
       />
       <div className="px-5 md:px-8 pt-4 flex-1 flex flex-col">
         <h2 className="font-display font-semibold text-lg text-ink">Where do you work?</h2>
-        <label className="mt-3 flex items-center gap-2.5 bg-white border border-line rounded-2xl px-4 h-14 focus-within:border-brand focus-within:border-2">
-          <MapPin className="w-4 h-4 text-ink-faint shrink-0" />
-          <input
-            type="text"
-            required
-            value={primaryArea}
-            onChange={(e) => setArea({ primaryArea: e.target.value })}
-            placeholder="Lekki Phase 1"
-            className="flex-1 bg-transparent outline-none text-ink placeholder:text-ink-faint"
-          />
-        </label>
-        <button
-          type="button"
-          onClick={useMyLocation}
-          className="inline-flex items-center gap-1.5 text-brand font-semibold text-sm mt-2 self-start"
-        >
-          {locating ? <Spinner className="w-3.5 h-3.5" /> : <Navigation className="w-3.5 h-3.5" />}
-          {locating ? 'Locating…' : coords ? 'Location captured' : 'Use my current location'}
-        </button>
-        <p className="text-ink-faint text-xs mt-1">
+        <p className="text-ink-faint text-xs mt-1 mb-1">
           Customers near your actual location find you first — this matters more than the address text.
         </p>
+        <LocationPicker
+          value={location}
+          onChange={handleLocationChange}
+          accessToken={accessToken}
+          showLandmarkField
+          variant="inline"
+        />
 
         <h2 className="font-display font-semibold text-lg text-ink mt-6">How far will you travel?</h2>
         <div className="relative w-[180px] h-[180px] mx-auto mt-4 shrink-0">
@@ -212,7 +189,7 @@ export function HelperAreaHours() {
         <div className="mt-auto pb-8 pt-8">
           <button
             onClick={continueToNext}
-            disabled={saving || (!primaryArea.trim() && !coords)}
+            disabled={saving || !location}
             className="btn btn-primary w-full disabled:opacity-40"
           >
             {saving ? (

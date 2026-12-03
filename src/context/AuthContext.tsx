@@ -5,6 +5,7 @@ import {
   updateProfile as updateProfileRequest,
   uploadProfilePhoto as uploadProfilePhotoRequest,
   fromApiPhone,
+  registerAuthHooks,
   type TokenResponse,
   type UpdateProfilePayload,
   type UserProfile,
@@ -204,6 +205,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Local state is already cleared above regardless of whether this succeeds.
     if (refreshToken) logoutRequest(refreshToken).catch(() => {});
   }
+
+  // Lets the stateless api.ts request() wrapper silently refresh an expired
+  // access token (using the current refresh token) and, only when that also
+  // fails, clear the session and bounce to sign-in — without api.ts importing
+  // this context directly. Re-registered whenever `tokens` changes so the
+  // closures below never read a stale refresh token.
+  useEffect(() => {
+    registerAuthHooks({
+      getRefreshToken: () => tokens?.refreshToken ?? null,
+      onRefreshed: (refreshed) => {
+        setTokensState((current) => {
+          if (!current) return current;
+          const updated: StoredTokens = {
+            ...current,
+            accessToken: refreshed.access_token,
+            refreshToken: refreshed.refresh_token,
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+          return updated;
+        });
+      },
+      onSessionExpired: () => {
+        clearTokens();
+        // AuthProvider renders above <RouterProvider>, so there's no router
+        // context here to navigate with — a hard redirect is the only option.
+        if (typeof window !== 'undefined') window.location.assign('/welcome-back');
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokens]);
 
   function markEmailVerified() {
     if (tokens) {

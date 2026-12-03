@@ -56,7 +56,10 @@ const booking = {
   category_id: 'category-1',
   category_name: 'Cleaning',
   category_slug: 'cleaning',
-  status: 'accepted' as const,
+  // Payment eligibility is now gated to 'in_progress' only (a product
+  // decision, not a backend limit — see ReviewAndPay.tsx) — this fixture
+  // represents an eligible booking for the tests below, so it must match.
+  status: 'in_progress' as const,
   urgency: 'standard' as const,
   duration_hours: 4,
   matching_mode: 'auto' as const,

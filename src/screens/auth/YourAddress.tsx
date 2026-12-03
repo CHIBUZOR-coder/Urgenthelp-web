@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Navigation, Search, Home as HomeIcon, Briefcase } from 'lucide-react';
+import { ChevronLeft, Home as HomeIcon, Briefcase } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
+import { LocationPicker, type LocationValue } from '@/components/location/LocationPicker';
 import { useAuthSetup } from '@/context/AuthSetupContext';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError } from '@/lib/api';
@@ -12,39 +13,28 @@ const SAVE_AS = ['Home', 'Work', 'Other'] as const;
 export function YourAddress() {
   const navigate = useNavigate();
   const { setAddress } = useAuthSetup();
-  const { updateProfile } = useAuth();
-  const [line, setLine] = useState('');
-  const [landmark, setLandmark] = useState('');
+  const { accessToken, updateProfile } = useAuth();
+  const [location, setLocation] = useState<LocationValue | null>(null);
   const [saveAs, setSaveAs] = useState<(typeof SAVE_AS)[number]>('Home');
-  const [locating, setLocating] = useState(false);
-  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function useMyLocation() {
-    setLocating(true);
-    navigator.geolocation?.getCurrentPosition(
-      (position) => {
-        setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
-        setLocating(false);
-      },
-      () => setLocating(false),
-      { timeout: 4000 }
-    );
-  }
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!location) {
+      setError('Please set your address using your location, a landmark, or search above.');
+      return;
+    }
     setError(null);
     setSaving(true);
     try {
       await updateProfile({
-        address: line.trim(),
+        address: location.address,
         address_type: saveAs.toLowerCase() as 'home' | 'work' | 'other',
-        latitude: coords?.latitude ?? null,
-        longitude: coords?.longitude ?? null,
+        latitude: location.latitude,
+        longitude: location.longitude,
       });
-      setAddress(saveAs, line);
+      setAddress(saveAs, location.address ?? 'Current location');
       navigate('/home');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save your address. Please try again.');
@@ -80,13 +70,6 @@ export function YourAddress() {
         >
           <ChevronLeft className="w-5 h-5 text-ink" />
         </button>
-        <button
-          onClick={useMyLocation}
-          className="absolute right-5 top-5 h-11 px-[18px] rounded-full bg-white flex items-center gap-2 shadow-card text-brand font-bold text-sm"
-        >
-          {locating ? <Spinner className="w-4 h-4" /> : <Navigation className="w-4 h-4" />}
-          {locating ? 'Locating…' : 'Use my location'}
-        </button>
       </div>
 
       <form onSubmit={submit} className="flex-1 flex flex-col bg-panel rounded-t-[28px] -mt-7 relative px-5 md:px-8 pt-3 pb-8">
@@ -95,34 +78,16 @@ export function YourAddress() {
           Where do you need help?
         </h1>
 
-        <label className="mt-5 block">
+        <div className="mt-5">
           <span className="text-sm font-semibold text-ink">Address</span>
-          <div className="mt-2 flex items-center gap-2.5 bg-white border border-line rounded-2xl px-4 h-14 focus-within:border-brand focus-within:border-2">
-            <Search className="w-4 h-4 text-ink-faint shrink-0" />
-            <input
-              type="text"
-              required
-              value={line}
-              onChange={(e) => setLine(e.target.value)}
-              placeholder="12 Admiralty Way, Lekki Phase 1, Lagos"
-              className="flex-1 bg-transparent outline-none text-ink placeholder:text-ink-faint"
-            />
-          </div>
-        </label>
-
-        <label className="mt-4 block">
-          <span className="text-sm font-semibold text-ink">Landmark or directions</span>
-          <input
-            type="text"
-            value={landmark}
-            onChange={(e) => setLandmark(e.target.value)}
-            placeholder="Opposite Mega Chicken, black gate"
-            className="mt-2 w-full bg-white border border-line rounded-2xl px-4 h-14 outline-none text-ink placeholder:text-ink-faint focus:border-brand focus:border-2"
+          <LocationPicker
+            value={location}
+            onChange={setLocation}
+            accessToken={accessToken}
+            showLandmarkField
+            variant="inline"
           />
-          <span className="text-xs text-ink-soft mt-1.5 block">
-            Lagos addresses can be tricky — this helps your helper find you.
-          </span>
-        </label>
+        </div>
 
         <div className="flex gap-2 mt-4">
           {SAVE_AS.map((label) => (
@@ -144,7 +109,7 @@ export function YourAddress() {
         {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
 
         <div className="mt-auto pt-6">
-          <button type="submit" disabled={saving} className="btn btn-primary w-full disabled:opacity-40">
+          <button type="submit" disabled={saving || !location} className="btn btn-primary w-full disabled:opacity-40">
             {saving ? (
               <>
                 <Spinner className="w-4 h-4" /> Saving…

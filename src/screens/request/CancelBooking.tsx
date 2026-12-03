@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
+import { useAuth } from '@/context/AuthContext';
 import { useBookingRequest } from '@/context/BookingRequestContext';
+import { cancelBooking, getBooking, ApiError, type BookingStatus } from '@/lib/api';
 
 const REASONS = [
   'Change of plans',
@@ -14,19 +16,94 @@ const REASONS = [
   'Other',
 ];
 
+// Confirmed live against the backend: cancel 422s once a helper is en_route
+// or later — "Cannot transition booking from 'en_route'/'in_progress' to
+// 'cancelled'." Checking this up front (not just reacting to the error after
+// the user fills out the whole form) matches how Bookings.tsx now only shows
+// the Cancel button for these same statuses in the first place.
+const CANCELLABLE_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted'];
+
 export function CancelBooking() {
   const navigate = useNavigate();
-  const { reset } = useBookingRequest();
+  const { bookingId: routeBookingId } = useParams<{ bookingId?: string }>();
+  const { bookingId: contextBookingId, reset } = useBookingRequest();
+  const bookingId = routeBookingId ?? contextBookingId;
+  const { accessToken } = useAuth();
   const [reason, setReason] = useState(REASONS[0]);
   const [comment, setComment] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [blockedStatus, setBlockedStatus] = useState<BookingStatus | null>(null);
 
-  function confirmCancel() {
+  useEffect(() => {
+    if (!accessToken || !bookingId) {
+      setChecking(false);
+      return;
+    }
+    let cancelled = false;
+    getBooking(bookingId, accessToken)
+      .then((booking) => {
+        if (!cancelled && !CANCELLABLE_STATUSES.includes(booking.status)) {
+          setBlockedStatus(booking.status);
+        }
+      })
+      .catch(() => {
+        // Can't confirm eligibility — let the real cancel attempt below surface
+        // whatever the backend says, rather than blocking the user here.
+      })
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, bookingId]);
+
+  async function confirmCancel() {
+    if (!accessToken || !bookingId || cancelling) return;
     setCancelling(true);
-    setTimeout(() => {
+    setError(null);
+    try {
+      const fullReason = comment.trim() ? `${reason} — ${comment.trim()}` : reason;
+      await cancelBooking(bookingId, fullReason, accessToken);
       reset();
       navigate('/bookings');
-    }, 700);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not cancel this booking. Please try again.');
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  if (checking) {
+    return (
+      <FlowScreenShell>
+        <FlowHeader title="Cancel booking" />
+        <div className="flex-1 flex items-center justify-center">
+          <Spinner className="w-6 h-6 text-brand" />
+        </div>
+      </FlowScreenShell>
+    );
+  }
+
+  if (blockedStatus) {
+    const isUnderway = blockedStatus === 'en_route' || blockedStatus === 'in_progress';
+    return (
+      <FlowScreenShell>
+        <FlowHeader title="Cancel booking" />
+        <div className="px-5 md:px-8 pt-10 flex-1 flex flex-col items-center text-center">
+          <p className="text-ink-soft text-base">
+            {isUnderway
+              ? "Your helper is already on the way or has started — this booking can no longer be cancelled."
+              : `This booking is already ${blockedStatus}.`}
+          </p>
+          <button onClick={() => navigate('/bookings')} className="btn btn-primary w-full mt-6">
+            Back to bookings
+          </button>
+        </div>
+      </FlowScreenShell>
+    );
   }
 
   return (
@@ -71,8 +148,10 @@ export function CancelBooking() {
           className="mt-3 w-full bg-white border border-line rounded-2xl px-4 py-3 outline-none text-ink placeholder:text-ink-faint focus:border-brand focus:border-2 resize-none"
         />
 
+        {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
+
         <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
-          <button onClick={confirmCancel} disabled={cancelling} className="btn btn-danger w-full disabled:opacity-60">
+          <button onClick={confirmCancel} disabled={cancelling || !bookingId} className="btn btn-danger w-full disabled:opacity-60">
             {cancelling ? (
               <>
                 <Spinner className="w-4 h-4" /> Cancelling…

@@ -1,17 +1,24 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Lock, Eye, EyeOff } from 'lucide-react';
-import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuthSetup } from '@/context/AuthSetupContext';
 import { useAuth } from '@/context/AuthContext';
 import { login, getMe, toApiPhone, ApiError } from '@/lib/api';
 
-export function ReturningUser() {
+type Role = 'customer' | 'helper';
+
+// Logging in with an existing account: the toggle is cosmetic there, since
+// the backend is the source of truth for which role an existing account
+// actually is. But tapping "Create an account" from here is a fresh signup,
+// so the toggle does drive that path — it seeds AuthSetupContext's role and
+// jumps straight into the matching onboarding track.
+export function Login() {
   const navigate = useNavigate();
   const { phone, setPhone, setRole, notice, setNotice } = useAuthSetup();
-  const { lastKnownPhone, setTokens } = useAuth();
+  const { lastKnownPhone, lastKnownRole, setTokens } = useAuth();
+  const [selectedRole, setSelectedRole] = useState<Role>(lastKnownRole ?? 'customer');
   const [value, setValue] = useState(phone || lastKnownPhone || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -24,8 +31,7 @@ export function ReturningUser() {
     setLoading(true);
     try {
       const tokens = await login(toApiPhone(value), password);
-      // The backend is the source of truth for role — local "last known" data can be
-      // stale or absent (e.g. after clearing storage), so never guess from it.
+      // The backend is the source of truth for role — never the toggle above.
       const { role: apiRole } = await getMe(tokens.access_token);
       const resolvedRole = apiRole === 'helper' ? 'helper' : 'customer';
       setTokens(tokens, resolvedRole, value);
@@ -42,8 +48,7 @@ export function ReturningUser() {
 
   return (
     <FlowScreenShell>
-      <FlowHeader />
-      <form onSubmit={submit} className="px-5 md:px-8 pt-2 flex-1 flex flex-col">
+      <form onSubmit={submit} className="px-5 md:px-8 pt-8 flex-1 flex flex-col">
         <div className="w-[52px] h-[52px] rounded-2xl bg-brand flex items-center justify-center text-white font-black font-display text-lg">
           UH
         </div>
@@ -58,6 +63,21 @@ export function ReturningUser() {
         {notice && (
           <div aria-live="polite" className="mt-4 rounded-2xl bg-[#EDF2FC] px-4 py-3 text-sm text-ink">{notice}</div>
         )}
+
+        <div className="flex p-1 bg-panel-2 rounded-pill mt-6">
+          {(['customer', 'helper'] as const).map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setSelectedRole(r)}
+              className={`flex-1 h-10 rounded-pill text-sm font-bold transition ${
+                selectedRole === r ? 'bg-panel text-ink' : 'text-ink-soft'
+              }`}
+            >
+              {r === 'customer' ? 'Customer' : 'Helper'}
+            </button>
+          ))}
+        </div>
 
         <label className="mt-6 block">
           <span className="text-sm font-semibold text-ink">Phone number</span>
@@ -130,7 +150,8 @@ export function ReturningUser() {
             type="button"
             onClick={() => {
               setNotice(null);
-              navigate('/onboarding');
+              setRole(selectedRole);
+              navigate(selectedRole === 'helper' ? '/helper/onboarding' : '/onboarding');
             }}
             className="text-ink-soft font-semibold text-sm text-center"
           >

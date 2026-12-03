@@ -13,6 +13,10 @@ export function Phone() {
   const [value, setValue] = useState(phone);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Phone already has an account — stay here and offer a way to log in
+  // instead, rather than navigating the user away from the screen they're
+  // actively filling out.
+  const [phoneTaken, setPhoneTaken] = useState(false);
 
   useEffect(() => {
     setRole('customer');
@@ -23,13 +27,12 @@ export function Phone() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setPhoneTaken(false);
     setLoading(true);
     try {
       const { is_registered } = await checkPhone(toApiPhone(value));
       if (is_registered) {
-        setPhone(value);
-        setNotice('This phone number already has an account. Please log in instead.');
-        navigate('/welcome-back');
+        setPhoneTaken(true);
         return;
       }
       setPhone(value);
@@ -39,6 +42,12 @@ export function Phone() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function goToLogin() {
+    setPhone(value);
+    setNotice('This phone number already has an account. Please log in instead.');
+    navigate('/welcome-back');
   }
 
   return (
@@ -66,7 +75,10 @@ export function Phone() {
               required
               autoFocus
               value={value}
-              onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))}
+              onChange={(e) => {
+                setValue(e.target.value.replace(/\D/g, ''));
+                setPhoneTaken(false);
+              }}
               placeholder="803 456 7890"
               className="flex-1 bg-transparent outline-none text-ink placeholder:text-ink-faint"
             />
@@ -79,6 +91,14 @@ export function Phone() {
         </div>
 
         {error && <p className="text-red-600 text-sm mt-4">{error}</p>}
+        {phoneTaken && (
+          <div className="mt-4 rounded-2xl bg-[#EDF2FC] px-4 py-3 text-sm text-ink">
+            This phone number already has an account.{' '}
+            <button type="button" onClick={goToLogin} className="text-brand font-semibold underline">
+              Log in instead
+            </button>
+          </div>
+        )}
 
         <div className="mt-auto pb-8 pt-8">
           <button

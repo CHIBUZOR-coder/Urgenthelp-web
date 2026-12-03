@@ -7,6 +7,10 @@ export type PaymentMethod = 'card' | 'wallet' | 'cash';
 
 interface BookingRequestState {
   category: string;
+  // Which option the user picked from the selected category's own
+  // issueOptions (see src/data/serviceCategories.ts) — e.g. 'deep' for
+  // Cleaning, 'leak' for Plumbing. Drives duration_hours and the notes text
+  // sent to the backend (see WhenAndWhere.tsx).
   issueId: string;
   bedrooms: string;
   bathrooms: number;

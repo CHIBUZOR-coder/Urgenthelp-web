@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Home, Calendar, Wallet, User, Briefcase, TrendingUp, type LucideIcon } from 'lucide-react';
 import { Logo } from '@/components/Logo';
+import { useAuth } from '@/context/AuthContext';
 
 export interface NavItem {
   to: string;
@@ -23,12 +24,42 @@ export const HELPER_NAV_ITEMS: NavItem[] = [
   { to: '/helper/profile', icon: User, label: 'Profile' },
 ];
 
+// Which account you're logged into isn't otherwise visible anywhere in the
+// UI — easy to lose track of when testing a customer and a helper session
+// side by side in two windows. One badge, driven by the real auth role, in
+// the one shell both account types render through.
+//
+// Colors are the two ends of the Logo's own brand→ai gradient (see
+// src/components/Logo.tsx) rather than a semantic color like `warning` —
+// amber already means "warning" elsewhere in this app (e.g. the unverified-
+// email banner in Account.tsx), so reusing it here would quietly brand the
+// Helper role as something to be cautious about.
+function RoleTag({ className = '' }: { className?: string }) {
+  const { role } = useAuth();
+  if (!role) return null;
+  const isHelper = role === 'helper';
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 pl-2 pr-2.5 h-6 rounded-pill text-xs font-semibold ${
+        isHelper ? 'bg-ai/10 text-ai' : 'bg-brand/10 text-brand'
+      } ${className}`}
+    >
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isHelper ? 'bg-ai' : 'bg-brand'}`} />
+      {isHelper ? 'Helper' : 'Customer'}
+    </span>
+  );
+}
+
 export function AppShell({ children, items = CUSTOMER_NAV_ITEMS }: { children: ReactNode; items?: NavItem[] }) {
   const SIDEBAR_ITEMS = items;
   return (
     <div className="min-h-screen md:grid md:grid-cols-[230px_1fr]">
+      <RoleTag className="md:hidden fixed top-3 right-3 z-50 shadow-card" />
       <aside className="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-[230px] bg-panel border-r border-line p-5">
-        <Logo className="mb-8" />
+        <div className="mb-8">
+          <Logo />
+          <RoleTag className="mt-2" />
+        </div>
         <nav className="flex flex-col gap-1">
           {SIDEBAR_ITEMS.map((item) => (
             <NavLink

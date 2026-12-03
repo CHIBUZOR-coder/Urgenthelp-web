@@ -50,7 +50,11 @@ export function WaitingForHelper() {
       }
 
       if (booking.status === 'accepted' || booking.status === 'en_route' || booking.status === 'in_progress' || acceptedOffer) {
-        stopAndNavigate(`/request/tracking/${bookingId}`);
+        // Once accepted, stop making the customer babysit a polling screen —
+        // send them back to Home, where the active-booking card (and Bookings'
+        // "pending jobs" list) is how they check status from here, any time
+        // they want, rather than being forced to watch it update live.
+        stopAndNavigate('/home');
         return;
       }
       if (booking.status === 'completed') {

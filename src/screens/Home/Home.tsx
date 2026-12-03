@@ -1,11 +1,68 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { MapPin, ChevronRight, Bell, Search, Calendar, ArrowRight, Sparkles, Shirt, Wrench, Zap, Fuel, MoreHorizontal } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
 import { Skeleton } from '@/components/Skeleton';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useAuthSetup } from '@/context/AuthSetupContext';
 import { useAuth } from '@/context/AuthContext';
+import { useBookingRequest } from '@/context/BookingRequestContext';
+import { getCustomerBookings, type BookingResponse, type BookingStatus } from '@/lib/api';
+
+const ACTIVE_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress'];
+
+// Mirrors how far along the job is in the customer's own words — distinct
+// from the raw API status strings (src/lib/api.ts). Exhaustive over the
+// full BookingStatus enum (not just the ones this card actually renders for)
+// so adding a new status later is a compile error here, not a silent gap.
+function activeBookingLabel(status: BookingStatus): string {
+  switch (status) {
+    case 'requested':
+    case 'matched':
+      return 'Finding your helper';
+    case 'accepted':
+      return 'Accepted';
+    case 'en_route':
+      return 'On the way';
+    case 'in_progress':
+      return 'Started';
+    case 'completed':
+      return 'Completed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'disputed':
+      return 'Disputed';
+    default: {
+      const _exhaustive: never = status;
+      return _exhaustive;
+    }
+  }
+}
+
+// Also exhaustive over BookingStatus, for the same reason as activeBookingLabel
+// above — completed/cancelled/disputed can't reach this card today (filtered
+// out before rendering) but get a real, intentional path rather than falling
+// through to whatever the last branch happened to be.
+function activeBookingPath(booking: BookingResponse): string {
+  switch (booking.status) {
+    case 'requested':
+    case 'matched':
+      return `/request/waiting-for-helper/${booking.id}`;
+    case 'accepted':
+    case 'en_route':
+    case 'in_progress':
+      return `/request/tracking/${booking.id}`;
+    case 'completed':
+      return '/request/job-done';
+    case 'cancelled':
+    case 'disputed':
+      return '/bookings';
+    default: {
+      const _exhaustive: never = booking.status;
+      return _exhaustive;
+    }
+  }
+}
 
 const SERVICES = [
   { icon: Sparkles, label: 'Cleaning', caption: 'From ₦12k', active: true },
@@ -18,20 +75,41 @@ const SERVICES = [
 
 export function Home() {
   const { firstName } = useAuthSetup();
-  const { fullName, profilePhotoUrl, profile, phone } = useAuth();
+  const { fullName, profilePhotoUrl, profile, phone, accessToken } = useAuth();
+  const { setCategory } = useBookingRequest();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [activeBooking, setActiveBooking] = useState<BookingResponse | null>(null);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const displayFirstName = firstName || fullName?.split(' ')[0] || '';
   const visibleServices = SERVICES.filter((s) => s.label.toLowerCase().includes(query.trim().toLowerCase()));
 
   useEffect(() => {
-    // TODO: replace with the real data fetch once Home pulls from the API instead of mocks.
-    const t = setTimeout(() => setLoading(false), 600);
-    return () => clearTimeout(t);
-  }, []);
+    if (!accessToken) {
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    getCustomerBookings({ page_size: 50 }, accessToken)
+      .then((res) => {
+        if (cancelled) return;
+        const active = res.items
+          .filter((b) => ACTIVE_STATUSES.includes(b.status))
+          .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
+        setActiveBooking(active ?? null);
+      })
+      .catch(() => {
+        // Not worth blocking the Home screen over — the card just won't show.
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken]);
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -84,9 +162,9 @@ export function Home() {
             <h1 className="font-display font-semibold text-lg text-ink truncate">
               {displayFirstName ? `${greeting}, ${displayFirstName}` : greeting}
             </h1>
-            <button className="flex items-center gap-1 text-ink-soft text-sm mt-0.5">
+            <button onClick={() => navigate('/address')} className="flex items-center gap-1 text-ink-soft text-sm mt-0.5">
               <MapPin className="w-3.5 h-3.5" />
-              Lekki Phase 1
+              {profile?.address || 'Set your address'}
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -113,32 +191,34 @@ export function Home() {
           />
         </form>
 
-        <button onClick={() => navigate('/request/tracking')} className="mt-6 bg-brand rounded-card-lg p-5 text-left w-full">
-          <div className="flex items-center justify-between">
-            <span className="text-white/80 text-sm">Your next booking</span>
-            <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 text-xs font-medium px-2 h-6 rounded-full">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-              Confirmed
-            </span>
-          </div>
-          <h2 className="font-display font-semibold text-[22px] leading-[28px] tracking-[-0.0182em] text-white mt-3">
-            Deep clean · 3-bedroom flat
-          </h2>
-          <div className="flex items-center gap-2 mt-3 text-white font-semibold text-base">
-            <Calendar className="w-[18px] h-[18px]" />
-            Sat 4 Oct · 9:00 AM
-          </div>
-          <div className="flex items-center gap-2.5 mt-4 bg-white/[0.14] rounded-pill p-2">
-            <img src="/figma/helper-adaeze-square.png" alt="" className="w-10 h-10 rounded-full object-cover shrink-0" />
-            <div className="flex-1 min-w-0">
-              <div className="text-white font-semibold text-sm truncate">Adaeze Okafor</div>
-              <div className="text-white/90 text-xs">Verified cleaner · 4.9</div>
+        {activeBooking && (
+          <button
+            onClick={() => navigate(activeBookingPath(activeBooking))}
+            className="mt-6 bg-brand rounded-card-lg p-5 text-left w-full"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-white/80 text-sm">Your active booking</span>
+              <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 text-xs font-medium px-2 h-6 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                {activeBookingLabel(activeBooking.status)}
+              </span>
             </div>
-            <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center shrink-0">
-              <ArrowRight className="w-4 h-4 text-brand" />
+            <h2 className="font-display font-semibold text-[22px] leading-[28px] tracking-[-0.0182em] text-white mt-3">
+              {activeBooking.category_name ?? 'Service request'}
+            </h2>
+            <div className="flex items-center gap-2 mt-3 text-white font-semibold text-base">
+              <Calendar className="w-[18px] h-[18px]" />
+              {activeBooking.scheduled_at
+                ? new Date(activeBooking.scheduled_at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+                : 'As soon as possible'}
             </div>
-          </div>
-        </button>
+            <div className="flex items-center justify-end mt-4">
+              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center shrink-0">
+                <ArrowRight className="w-4 h-4 text-brand" />
+              </div>
+            </div>
+          </button>
+        )}
 
         <div className="flex items-center justify-between mt-8">
           <h2 className="font-display font-semibold text-lg text-ink">Services</h2>
@@ -148,9 +228,13 @@ export function Home() {
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3 mt-3">
             {visibleServices.map((s) =>
               s.active ? (
-                <Link
+                <button
+                  type="button"
                   key={s.label}
-                  to="/request/job-details"
+                  onClick={() => {
+                    setCategory(s.label);
+                    navigate('/request/job-details');
+                  }}
                   className="bg-panel rounded-card p-3.5 flex flex-col items-center gap-2.5 text-center w-full"
                 >
                   <div className="w-10 h-10 rounded-full flex items-center justify-center bg-[#EDF2FC] text-brand">
@@ -160,7 +244,7 @@ export function Home() {
                     <div className="font-semibold text-sm text-ink">{s.label}</div>
                     <div className="text-xs text-ink-faint mt-0.5">{s.caption}</div>
                   </div>
-                </Link>
+                </button>
               ) : (
                 <button
                   key={s.label}

@@ -40,7 +40,12 @@ export function HelperJobDone() {
         </div>
 
         <div className="grid grid-cols-4 gap-2 mt-6">
-          <PhotoAddTile photos={photos} onAdd={(url) => setPhotos((p) => [...p, url])} size="w-full aspect-square" />
+          <PhotoAddTile
+            photos={photos}
+            onAdd={(url) => setPhotos((p) => [...p, url])}
+            onRemove={(i) => setPhotos((p) => p.filter((_, idx) => idx !== i))}
+            size="w-full aspect-square"
+          />
         </div>
 
         {booking && (

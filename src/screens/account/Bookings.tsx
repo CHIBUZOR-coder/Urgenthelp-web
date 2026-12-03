@@ -13,9 +13,11 @@ import { formatScheduleDisplay } from '@/lib/booking';
 const TABS = ['Upcoming', 'Past'] as const;
 const UPCOMING_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress'];
 const PAST_STATUSES: BookingStatus[] = ['completed', 'cancelled', 'disputed'];
-// Per the backend: rescheduling is only allowed before a helper is actually
-// on the way — en_route/in_progress are excluded even though they're still
-// "Upcoming".
+// Confirmed live against the backend: both reschedule AND cancel are only
+// allowed before a helper is actually on the way — en_route/in_progress are
+// excluded even though they're still "Upcoming" (cancel specifically 422s
+// with "Cannot transition booking from 'en_route'/'in_progress' to
+// 'cancelled'" once the helper has set off). Shared set, not a coincidence.
 const RESCHEDULABLE_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted'];
 
 function statusBadge(status: BookingStatus) {
@@ -203,7 +205,10 @@ export function Bookings() {
                     {b.address}
                   </div>
                 </button>
-                {accessToken && ['accepted', 'en_route', 'in_progress'].includes(b.status) && (
+                {/* Payment only surfaces once the helper has actually started the
+                    job — a product decision, not a backend limit (the API itself
+                    allows payment from 'accepted' on). See ReviewAndPay.tsx. */}
+                {accessToken && b.status === 'in_progress' && (
                   <div className="mt-3">
                     <PaymentStatusBadge
                       bookingId={b.id}
@@ -218,26 +223,22 @@ export function Bookings() {
                       ₦{(b.agreed_price ?? b.recommended_price)!.toLocaleString()}
                     </span>
                   )}
-                  {(RESCHEDULABLE_STATUSES.includes(b.status) || UPCOMING_STATUSES.includes(b.status)) && (
+                  {RESCHEDULABLE_STATUSES.includes(b.status) && (
                     <div className="flex items-center gap-4">
-                      {RESCHEDULABLE_STATUSES.includes(b.status) && (
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/request/reschedule/${b.id}`)}
-                          className="text-brand text-sm font-bold"
-                        >
-                          Reschedule
-                        </button>
-                      )}
-                      {UPCOMING_STATUSES.includes(b.status) && (
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/request/cancel/${b.id}`)}
-                          className="text-danger text-sm font-bold"
-                        >
-                          Cancel
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/request/reschedule/${b.id}`)}
+                        className="text-brand text-sm font-bold"
+                      >
+                        Reschedule
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/request/cancel/${b.id}`)}
+                        className="text-danger text-sm font-bold"
+                      >
+                        Cancel
+                      </button>
                     </div>
                   )}
                   {b.status === 'completed' && (

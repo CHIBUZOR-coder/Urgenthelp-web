@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Calendar } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Calendar, ChevronRight } from 'lucide-react';
 import { AppShell, HELPER_NAV_ITEMS } from '@/components/shell/AppShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
 import { getHelperBookings, ApiError, type BookingResponse, type BookingStatus } from '@/lib/api';
+
+// Where tapping an upcoming job should resume: 'navigate' covers both
+// 'accepted' (hasn't left yet) and 'en_route' (already heading over) since
+// HelperNavigate's own "I've arrived" button now re-checks the real status
+// and does whatever transition is actually needed from either state.
+function resumePathFor(booking: BookingResponse): string | null {
+  if (booking.status === 'accepted' || booking.status === 'en_route') return `/helper/navigate/${booking.id}`;
+  if (booking.status === 'in_progress') return `/helper/job-in-progress/${booking.id}`;
+  return null;
+}
 
 const TABS = ['Upcoming', 'History'] as const;
 const UPCOMING_STATUSES: BookingStatus[] = ['accepted', 'en_route', 'in_progress'];
@@ -16,6 +27,7 @@ function statusBadge(status: BookingStatus) {
 }
 
 export function HelperJobs() {
+  const navigate = useNavigate();
   const { accessToken } = useAuth();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Upcoming');
   const [bookings, setBookings] = useState<BookingResponse[]>([]);
@@ -24,16 +36,40 @@ export function HelperJobs() {
 
   useEffect(() => {
     if (!accessToken) return;
-    setLoading(true);
-    setError(null);
+    let cancelled = false;
+    let firstLoad = true;
+
     // No multi-status filter on this endpoint — fetch a page unfiltered and
     // bucket client-side. "requested"/"matched" (pending offers awaiting a
     // response) are surfaced separately via the Home screen's job card, not
     // listed here.
-    getHelperBookings({ page_size: 50 }, accessToken)
-      .then((res) => setBookings(res.items))
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load your jobs. Please try again.'))
-      .finally(() => setLoading(false));
+    //
+    // Polls while mounted so a job that gets cancelled elsewhere (e.g. the
+    // customer cancels while this list is already open) drops out of
+    // "Upcoming" promptly instead of only updating on next visit.
+    function load() {
+      if (firstLoad) setLoading(true);
+      getHelperBookings({ page_size: 50 }, accessToken!)
+        .then((res) => {
+          if (!cancelled) setBookings(res.items);
+        })
+        .catch((err) => {
+          if (!cancelled) setError(err instanceof ApiError ? err.message : 'Could not load your jobs. Please try again.');
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+          firstLoad = false;
+        });
+    }
+
+    load();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [accessToken]);
 
   const statuses = tab === 'Upcoming' ? UPCOMING_STATUSES : HISTORY_STATUSES;
@@ -68,13 +104,22 @@ export function HelperJobs() {
             {items.length === 0 && <p className="text-ink-soft text-sm">No {tab.toLowerCase()} jobs yet.</p>}
             {items.map((j) => {
               const badge = statusBadge(j.status);
+              const resumePath = resumePathFor(j);
+              const Wrapper = resumePath ? 'button' : 'div';
               return (
-                <div key={j.id} className="bg-panel border border-line rounded-card-lg p-4">
+                <Wrapper
+                  key={j.id}
+                  {...(resumePath ? { type: 'button' as const, onClick: () => navigate(resumePath) } : {})}
+                  className="bg-panel border border-line rounded-card-lg p-4 text-left w-full"
+                >
                   <div className="flex items-center justify-between">
                     <span className={`inline-flex items-center h-6 px-2 rounded-full text-xs font-medium ${badge.className}`}>{badge.text}</span>
                     <span className="text-ink-faint text-xs">{j.id.slice(0, 8)}</span>
                   </div>
-                  <div className="font-semibold text-ink text-base mt-3">{j.category_name ?? 'Service request'}</div>
+                  <div className="flex items-center justify-between mt-3">
+                    <div className="font-semibold text-ink text-base">{j.category_name ?? 'Service request'}</div>
+                    {resumePath && <ChevronRight className="w-4 h-4 text-ink-faint shrink-0" />}
+                  </div>
                   <div className="text-ink-soft text-sm">{j.address}</div>
                   <div className="flex items-center gap-2 mt-2 text-ink-soft text-sm">
                     <Calendar className="w-4 h-4 shrink-0" />
@@ -83,9 +128,10 @@ export function HelperJobs() {
                   {j.agreed_price != null && (
                     <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
                       <span className="font-display font-semibold text-base text-ink">₦{j.agreed_price.toLocaleString()}</span>
+                      {resumePath && <span className="text-brand text-xs font-bold">Continue</span>}
                     </div>
                   )}
-                </div>
+                </Wrapper>
               );
             })}
           </div>

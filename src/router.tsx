@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { Splash } from './screens/Splash/Splash';
 import { ChooseRole } from './screens/ChooseRole/ChooseRole';
@@ -6,7 +7,7 @@ import { Phone } from './screens/auth/Phone';
 import { VerifyCode } from './screens/auth/VerifyCode';
 import { YourName } from './screens/auth/YourName';
 import { YourAddress } from './screens/auth/YourAddress';
-import { ReturningUser } from './screens/auth/ReturningUser';
+import { Login } from './screens/auth/Login';
 import { ForgotPassword } from './screens/auth/ForgotPassword';
 import { Home } from './screens/Home/Home';
 import { Bookings } from './screens/account/Bookings';
@@ -15,6 +16,7 @@ import { Account } from './screens/account/Account';
 import { PersonalInfo } from './screens/account/PersonalInfo';
 import { VerifyEmail } from './screens/account/VerifyEmail';
 import { Notifications } from './screens/account/Notifications';
+import { Messages } from './screens/account/Messages';
 import { Chat } from './screens/account/Chat';
 import { RequestWizardLayout } from './screens/request/RequestWizardLayout';
 import { JobDetails } from './screens/request/JobDetails';
@@ -67,6 +69,10 @@ import { HelperChat } from './screens/helper/HelperChat';
 import { HelperProfilePage } from './screens/helper/HelperProfilePage';
 import { HelperPersonalInfo } from './screens/helper/HelperPersonalInfo';
 
+// Code-split: the admin console (including its own auth context) never
+// loads into the customer/helper bundle unless someone actually visits /admin.
+const LazyAdminRouter = lazy(() => import('./admin/AdminRouter'));
+
 export const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/splash" replace /> },
   { path: '/splash', element: <Splash /> },
@@ -76,7 +82,7 @@ export const router = createBrowserRouter([
   { path: '/verify', element: <VerifyCode /> },
   { path: '/name', element: <YourName /> },
   { path: '/address', element: <YourAddress /> },
-  { path: '/welcome-back', element: <ReturningUser /> },
+  { path: '/welcome-back', element: <Login /> },
   { path: '/forgot-password', element: <ForgotPassword /> },
   { path: '/home', element: <Home /> },
   { path: '/bookings', element: <Bookings /> },
@@ -85,7 +91,8 @@ export const router = createBrowserRouter([
   { path: '/personal-info', element: <PersonalInfo /> },
   { path: '/verify-email', element: <VerifyEmail /> },
   { path: '/notifications', element: <Notifications /> },
-  { path: '/chat/:helperId', element: <Chat /> },
+  { path: '/messages', element: <Messages /> },
+  { path: '/chat/:bookingId', element: <Chat /> },
   {
     path: '/request',
     element: <RequestWizardLayout />,
@@ -102,7 +109,7 @@ export const router = createBrowserRouter([
       { path: 'payment-return/:bookingId?', element: <BookingConfirmed /> },
       { path: 'waiting-for-helper/:bookingId?', element: <WaitingForHelper /> },
       { path: 'tracking/:bookingId?', element: <Tracking /> },
-      { path: 'in-progress', element: <JobInProgress /> },
+      { path: 'in-progress/:bookingId?', element: <JobInProgress /> },
       { path: 'job-done', element: <JobDone /> },
       { path: 'confirm-cash', element: <ConfirmCashPaid /> },
       { path: 'rate', element: <RateHelper /> },
@@ -144,10 +151,18 @@ export const router = createBrowserRouter([
       { path: 'withdraw', element: <HelperWithdraw /> },
       { path: 'jobs', element: <HelperJobs /> },
       { path: 'messages', element: <HelperMessages /> },
-      { path: 'chat/:conversationId', element: <HelperChat /> },
+      { path: 'chat/:bookingId', element: <HelperChat /> },
       { path: 'profile', element: <HelperProfilePage /> },
       { path: 'personal-info', element: <HelperPersonalInfo /> },
     ],
+  },
+  {
+    path: '/admin/*',
+    element: (
+      <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-ink-faint text-sm">Loading…</div>}>
+        <LazyAdminRouter />
+      </Suspense>
+    ),
   },
   { path: '*', element: <NotFound /> },
 ]);

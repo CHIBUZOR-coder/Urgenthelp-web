@@ -37,6 +37,21 @@ function redactBody(raw: RequestInit['body']) {
   }
 }
 
+// The backend's `code` identifies the error precisely — far more reliable
+// than pattern-matching its `detail` text, which ranges from genuinely
+// user-readable ("Please wait 51 seconds...") to raw internal/state-machine
+// language never meant for an end user ("Cannot transition booking from
+// 'accepted' to 'in_progress'."). Known codes get a human rewrite; anything
+// not listed here falls through to the detail-text heuristic below, which
+// already handles most backend strings reasonably as-is.
+const FRIENDLY_MESSAGE_BY_CODE: Record<string, string> = {
+  BOOKING_INVALID_STATE_TRANSITION: 'This job has already moved to a different stage. Try refreshing the screen.',
+  HELPER_BUSY: "You're already working on another job — finish or cancel it before starting a new one.",
+  BOOKING_NO_HELPERS_AVAILABLE: 'No helpers are available nearby for this service right now. Please try again shortly.',
+  PAYMENT_REQUIRED: 'Payment must be completed before this job can be marked done.',
+  HELPER_PAYOUT_ACCOUNT_REQUIRED: 'Add and verify a payout account before accepting jobs.',
+};
+
 // The backend's `detail` text is sometimes an internal/provider-facing
 // message (e.g. "SMS delivery failed via provider.") never meant for an end
 // user to read verbatim. Recognize known-technical phrasing and swap in a
@@ -50,6 +65,9 @@ function toFriendlyMessage(raw: string): string {
 
 function extractErrorMessage(body: any): string {
   if (!body) return 'Something went wrong. Please try again.';
+  if (typeof body.code === 'string' && FRIENDLY_MESSAGE_BY_CODE[body.code]) {
+    return FRIENDLY_MESSAGE_BY_CODE[body.code];
+  }
   if (typeof body.detail === 'string') return toFriendlyMessage(body.detail);
   if (Array.isArray(body.detail)) {
     return body.detail.map((e: any) => e?.msg ?? JSON.stringify(e)).join(' ');
@@ -826,4 +844,539 @@ export function rescheduleBooking(bookingId: string, scheduledAt: string, access
     { method: 'PATCH', body: JSON.stringify({ scheduled_at: scheduledAt } satisfies RescheduleBookingRequest) },
     accessToken
   );
+}
+
+// --- Geo / nearby helpers ---
+//
+// Nearby-helper matching is pure lat/lng distance server-side (verified
+// directly against the live backend) — `address`/`nearest_landmark` are
+// display-only labels, never read by the matcher. These functions exist to
+// (a) preview a human-readable label for coordinates the user just picked,
+// and (b) show a live "N helpers nearby" hint while they pick a location.
+
+export interface ReverseGeocodeResponse {
+  latitude: number;
+  longitude: number;
+  address: string | null;
+}
+
+export function reverseGeocode(latitude: number, longitude: number, accessToken: string) {
+  return request<ReverseGeocodeResponse>(
+    `/api/v1/geo/reverse?latitude=${latitude}&longitude=${longitude}`,
+    {},
+    accessToken
+  );
+}
+
+export interface NearbyHelperResponse {
+  helper_id: string;
+  profile_id: string;
+  full_name: string;
+  profile_photo_url: string | null;
+  is_id_verified: boolean;
+  trust_score: number;
+  avg_rating: number;
+  completed_jobs_count: number;
+  bio: string | null;
+  nearest_landmark: string | null;
+  service_radius_km: number;
+  distance_km: number;
+  is_busy: boolean;
+  categories: HelperCategorySummary[];
+}
+
+export interface GetHelpersNearbyParams {
+  radius_km?: number;
+  category_id?: string | null;
+  limit?: number;
+}
+
+function normalizeNearbyHelper(h: NearbyHelperResponse): NearbyHelperResponse {
+  return { ...h, profile_photo_url: toAbsoluteUrl(h.profile_photo_url) };
+}
+
+export function getHelpersNearby(
+  latitude: number,
+  longitude: number,
+  params: GetHelpersNearbyParams = {},
+  accessToken?: string
+) {
+  const q = new URLSearchParams();
+  q.set('latitude', String(latitude));
+  q.set('longitude', String(longitude));
+  if (params.radius_km) q.set('radius_km', String(params.radius_km));
+  if (params.category_id) q.set('category_id', params.category_id);
+  if (params.limit) q.set('limit', String(params.limit));
+  return request<NearbyHelperResponse[]>(`/api/v1/helpers/nearby?${q.toString()}`, {}, accessToken).then((list) =>
+    list.map(normalizeNearbyHelper)
+  );
+}
+
+// --- Address autocomplete (LocationIQ) ---
+//
+// A separate host/auth scheme from the UrgentHelp API (query-param key, no
+// Bearer token) — deliberately bypasses the request() wrapper above, which
+// is specific to API_BASE_URL + Bearer auth + the backend's error shape.
+// Free tier, no credit card: https://locationiq.com/register
+
+export interface AddressSuggestion {
+  label: string;
+  latitude: number;
+  longitude: number;
+}
+
+// --- Messaging (REST + polling) ---
+//
+// The backend also offers a WebSocket ticket endpoint, but the WS upgrade is
+// blocked at the infra/reverse-proxy level on the live deployment (verified
+// directly: a real ws-ticket against every plausible path got a uniform 403
+// at the handshake). The messaging API's own REST endpoints are documented
+// as the fallback for exactly this case, so this app polls them instead.
+
+export interface CounterpartySummary {
+  id: string;
+  full_name: string;
+  profile_photo_url: string | null;
+  role: 'customer' | 'helper';
+  masked_phone: string;
+  call_enabled?: boolean;
+  is_online?: boolean;
+}
+
+export type MessageType = 'text' | 'image';
+
+export interface MessageResponse {
+  id: string;
+  conversation_id: string;
+  booking_id: string;
+  sender_id: string;
+  message_type: MessageType;
+  content: string | null;
+  media_key: string | null;
+  media_url: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  booking_id: string;
+  booking_status: BookingStatus;
+  category_name: string | null;
+  counterparty: CounterpartySummary;
+  last_message: MessageResponse | null;
+  unread_count: number;
+  is_writable: boolean;
+  read_only_after: string | null;
+  call_enabled?: boolean;
+  last_message_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedConversationsResponse {
+  items: ConversationSummary[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ConversationHistoryResponse {
+  conversation_id: string | null;
+  booking_id: string;
+  booking_status: BookingStatus;
+  is_writable: boolean;
+  read_only_after: string | null;
+  call_enabled?: boolean;
+  counterparty: CounterpartySummary | null;
+  participants: CounterpartySummary[];
+  items: MessageResponse[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+function normalizeCounterparty<T extends CounterpartySummary | null | undefined>(c: T): T {
+  return c ? ({ ...c, profile_photo_url: toAbsoluteUrl(c.profile_photo_url) } as T) : c;
+}
+
+function normalizeMessage(m: MessageResponse): MessageResponse {
+  return { ...m, media_url: toAbsoluteUrl(m.media_url) };
+}
+
+function normalizeConversationSummary(c: ConversationSummary): ConversationSummary {
+  return {
+    ...c,
+    counterparty: normalizeCounterparty(c.counterparty),
+    last_message: c.last_message ? normalizeMessage(c.last_message) : null,
+  };
+}
+
+export function listConversations(page: number, pageSize: number, accessToken: string) {
+  return request<PaginatedConversationsResponse>(
+    `/api/v1/messages/conversations?page=${page}&page_size=${pageSize}`,
+    {},
+    accessToken
+  ).then((res) => ({ ...res, items: res.items.map(normalizeConversationSummary) }));
+}
+
+export function getConversationHistory(bookingId: string, page: number, pageSize: number, accessToken: string) {
+  return request<ConversationHistoryResponse>(
+    `/api/v1/messages/${bookingId}?page=${page}&page_size=${pageSize}`,
+    {},
+    accessToken
+  ).then((res) => ({
+    ...res,
+    counterparty: normalizeCounterparty(res.counterparty),
+    participants: res.participants.map((p) => normalizeCounterparty(p)),
+    items: res.items.map(normalizeMessage),
+  }));
+}
+
+export function sendTextMessage(bookingId: string, content: string, accessToken: string) {
+  return request<MessageResponse>(
+    `/api/v1/messages/${bookingId}`,
+    { method: 'POST', body: JSON.stringify({ content }) },
+    accessToken
+  ).then(normalizeMessage);
+}
+
+export function sendImageMessage(bookingId: string, file: File, caption: string | null, accessToken: string) {
+  const form = new FormData();
+  form.append('file', file);
+  if (caption) form.append('caption', caption);
+  return request<MessageResponse>(
+    `/api/v1/messages/${bookingId}/image`,
+    { method: 'POST', body: form },
+    accessToken
+  ).then(normalizeMessage);
+}
+
+export interface MarkMessagesReadResponse {
+  booking_id: string;
+  marked_count: number;
+  read_at: string;
+}
+
+export function markMessagesRead(bookingId: string, accessToken: string) {
+  return request<MarkMessagesReadResponse>(`/api/v1/messages/${bookingId}/read`, { method: 'POST' }, accessToken);
+}
+
+export async function searchAddress(query: string, limit = 5): Promise<AddressSuggestion[]> {
+  const apiKey = import.meta.env.VITE_LOCATIONIQ_API_KEY;
+  if (!apiKey || query.trim().length < 3) return [];
+
+  const q = new URLSearchParams({
+    key: apiKey,
+    q: query.trim(),
+    limit: String(limit),
+    countrycodes: 'ng',
+    format: 'json',
+    normalizeaddress: '1',
+  });
+
+  const res = await fetch(`https://api.locationiq.com/v1/autocomplete?${q.toString()}`);
+  if (!res.ok) return [];
+
+  const body = await res.json().catch(() => null);
+  if (!Array.isArray(body)) return [];
+
+  return body.map((item: any) => ({
+    label: item.display_name as string,
+    latitude: Number(item.lat),
+    longitude: Number(item.lon),
+  }));
+}
+
+// --- Notifications (channel x event-type preference toggles) ---
+//
+// This is a preference matrix, not an activity feed — there's no endpoint
+// that returns a list of past notifications, only which (channel, event
+// type) pairs are enabled for delivery.
+
+export interface PreferenceItem {
+  channel: string;
+  event_type: string;
+  enabled: boolean;
+}
+
+export function getNotificationPreferences(accessToken: string) {
+  return request<{ preferences: PreferenceItem[] }>('/api/v1/notifications/preferences', {}, accessToken);
+}
+
+// Partial MERGE — only send the items that actually changed.
+export function updateNotificationPreferences(items: PreferenceItem[], accessToken: string) {
+  return request<{ preferences: PreferenceItem[] }>(
+    '/api/v1/notifications/preferences',
+    { method: 'PUT', body: JSON.stringify({ preferences: items }) },
+    accessToken
+  );
+}
+
+// --- Admin ---
+//
+// Namespaced `admin*` since several of these shadow customer/helper-facing
+// shapes (e.g. a user list vs. a single profile). No admin account could be
+// created to live-verify these against the backend (self-registration only
+// allows customer/helper) — built to the documented schema, verified with
+// mocked-API unit tests, pending a real admin account for a live smoke pass.
+
+export interface AdminUserSummary {
+  id: string;
+  phone: string;
+  email: string | null;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+  is_id_verified: boolean;
+  is_phone_verified: boolean;
+  email_verified_at: string | null;
+  phone_verified_at: string | null;
+  trust_score: number;
+  profile_photo_url: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminHelperProfileSummary {
+  id: string;
+  bio: string | null;
+  nearest_landmark: string | null;
+  service_radius_km: number;
+  is_available: boolean;
+  certifications: string[];
+  avg_rating: number;
+  completed_jobs_count: number;
+  categories: Category[];
+}
+
+export interface AdminVerificationBrief {
+  id: string;
+  document_type: IdentityDocumentType;
+  status: 'pending' | 'approved' | 'rejected';
+  rejection_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface AdminUserDetailResponse extends AdminUserSummary {
+  address: string | null;
+  address_type: HelperAddressType | null;
+  latitude: number | null;
+  longitude: number | null;
+  helper_profile: AdminHelperProfileSummary | null;
+  latest_verification: AdminVerificationBrief | null;
+  active_bookings_count: number;
+}
+
+export interface AdminUserActionResponse {
+  user: AdminUserSummary;
+  expired_offers_count: number;
+  reverted_bookings_count: number;
+}
+
+export interface PaginatedAdminUsersResponse {
+  items: AdminUserSummary[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface GetAdminUsersParams {
+  role?: UserRole | null;
+  is_active?: boolean | null;
+  is_id_verified?: boolean | null;
+  search?: string | null;
+  page?: number;
+  page_size?: number;
+}
+
+function normalizeAdminUserSummary(u: AdminUserSummary): AdminUserSummary {
+  return { ...u, profile_photo_url: toAbsoluteUrl(u.profile_photo_url) };
+}
+
+function adminUsersQuery(params: GetAdminUsersParams) {
+  const q = new URLSearchParams();
+  if (params.role) q.set('role', params.role);
+  if (params.is_active != null) q.set('is_active', String(params.is_active));
+  if (params.is_id_verified != null) q.set('is_id_verified', String(params.is_id_verified));
+  if (params.search) q.set('search', params.search);
+  if (params.page) q.set('page', String(params.page));
+  if (params.page_size) q.set('page_size', String(params.page_size));
+  const qs = q.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export function adminListUsers(params: GetAdminUsersParams, accessToken: string) {
+  return request<PaginatedAdminUsersResponse>(`/api/v1/admin/users${adminUsersQuery(params)}`, {}, accessToken).then(
+    (res) => ({ ...res, items: res.items.map(normalizeAdminUserSummary) })
+  );
+}
+
+export function adminGetUser(userId: string, accessToken: string) {
+  return request<AdminUserDetailResponse>(`/api/v1/admin/users/${userId}`, {}, accessToken).then((u) => ({
+    ...u,
+    profile_photo_url: toAbsoluteUrl(u.profile_photo_url),
+  }));
+}
+
+export function adminSuspendUser(userId: string, accessToken: string) {
+  return request<AdminUserActionResponse>(`/api/v1/admin/users/${userId}/suspend`, { method: 'POST' }, accessToken).then(
+    (res) => ({ ...res, user: normalizeAdminUserSummary(res.user) })
+  );
+}
+
+export function adminActivateUser(userId: string, accessToken: string) {
+  return request<AdminUserActionResponse>(`/api/v1/admin/users/${userId}/activate`, { method: 'POST' }, accessToken).then(
+    (res) => ({ ...res, user: normalizeAdminUserSummary(res.user) })
+  );
+}
+
+export interface AdminVerificationItem {
+  id: string;
+  user_id: string;
+  user_full_name: string;
+  user_phone: string;
+  user_email: string | null;
+  user_email_verified: boolean;
+  user_role: UserRole;
+  document_type: IdentityDocumentType;
+  document_url: string;
+  status: 'pending' | 'approved' | 'rejected';
+  rejection_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface PaginatedAdminVerificationsResponse {
+  items: AdminVerificationItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export function adminListVerifications(
+  params: { status?: 'pending' | 'approved' | 'rejected' | null; includeAll?: boolean; page?: number; page_size?: number },
+  accessToken: string
+) {
+  const q = new URLSearchParams();
+  if (params.status) q.set('status', params.status);
+  if (params.includeAll) q.set('include_all', 'true');
+  if (params.page) q.set('page', String(params.page));
+  if (params.page_size) q.set('page_size', String(params.page_size));
+  const qs = q.toString();
+  return request<PaginatedAdminVerificationsResponse>(
+    `/api/v1/admin/verifications${qs ? `?${qs}` : ''}`,
+    {},
+    accessToken
+  ).then((res) => ({ ...res, items: res.items.map((v) => ({ ...v, document_url: toAbsoluteUrl(v.document_url) })) }));
+}
+
+export function adminApproveVerification(verificationId: string, accessToken: string) {
+  return request<AdminVerificationItem>(
+    `/api/v1/admin/verifications/${verificationId}/approve`,
+    { method: 'POST' },
+    accessToken
+  );
+}
+
+export function adminRejectVerification(verificationId: string, rejectionReason: string, accessToken: string) {
+  return request<AdminVerificationItem>(
+    `/api/v1/admin/verifications/${verificationId}/reject`,
+    { method: 'POST', body: JSON.stringify({ rejection_reason: rejectionReason }) },
+    accessToken
+  );
+}
+
+export function adminListCategories(accessToken: string, includeInactive = true) {
+  return request<Category[]>(`/api/v1/admin/categories?include_inactive=${includeInactive}`, {}, accessToken);
+}
+
+export interface CreateCategoryPayload {
+  name: string;
+  slug?: string | null;
+  description?: string | null;
+  base_price_ngn: number;
+  is_active?: boolean;
+}
+
+export interface UpdateCategoryPayload {
+  name?: string | null;
+  slug?: string | null;
+  description?: string | null;
+  base_price_ngn?: number | null;
+  is_active?: boolean | null;
+}
+
+export function adminCreateCategory(payload: CreateCategoryPayload, accessToken: string) {
+  return request<Category>('/api/v1/admin/categories', { method: 'POST', body: JSON.stringify(payload) }, accessToken);
+}
+
+export function adminUpdateCategory(categoryId: string, payload: UpdateCategoryPayload, accessToken: string) {
+  return request<Category>(
+    `/api/v1/admin/categories/${categoryId}`,
+    { method: 'PUT', body: JSON.stringify(payload) },
+    accessToken
+  );
+}
+
+export function adminDeleteCategory(categoryId: string, accessToken: string) {
+  return request<void>(`/api/v1/admin/categories/${categoryId}`, { method: 'DELETE' }, accessToken);
+}
+
+export interface AdminBookingItem extends BookingResponse {
+  customer_name: string | null;
+  helper_name: string | null;
+}
+
+export interface PaginatedAdminBookingsResponse {
+  items: AdminBookingItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface GetAdminBookingsParams {
+  status?: BookingStatus | null;
+  date_from?: string | null;
+  date_to?: string | null;
+  category_id?: string | null;
+  page?: number;
+  page_size?: number;
+}
+
+function adminBookingsQuery(params: GetAdminBookingsParams) {
+  const q = new URLSearchParams();
+  if (params.status) q.set('status', params.status);
+  if (params.date_from) q.set('date_from', params.date_from);
+  if (params.date_to) q.set('date_to', params.date_to);
+  if (params.category_id) q.set('category_id', params.category_id);
+  if (params.page) q.set('page', String(params.page));
+  if (params.page_size) q.set('page_size', String(params.page_size));
+  const qs = q.toString();
+  return qs ? `?${qs}` : '';
+}
+
+export function adminListBookings(params: GetAdminBookingsParams, accessToken: string) {
+  return request<PaginatedAdminBookingsResponse>(`/api/v1/admin/bookings${adminBookingsQuery(params)}`, {}, accessToken);
+}
+
+export interface WeeklyComparisonStats {
+  current_7d_count: number;
+  previous_7d_count: number;
+  delta: number;
+  percent_change: number | null;
+}
+
+export interface BookingStatsResponse {
+  total_bookings: number;
+  counts_by_status: Partial<Record<BookingStatus, number>>;
+  weekly_comparison: WeeklyComparisonStats;
+  as_of: string;
+}
+
+export function adminGetBookingStats(accessToken: string) {
+  return request<BookingStatsResponse>('/api/v1/admin/bookings/stats', {}, accessToken);
 }

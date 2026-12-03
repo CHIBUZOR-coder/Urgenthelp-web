@@ -72,8 +72,12 @@ export function ReviewAndPay() {
     setStatusOnlyRetry(false);
     try {
       const booking = await getBooking(bookingId, accessToken);
-      if (!['accepted', 'en_route', 'in_progress'].includes(booking.status)) {
-        throw new ApiError(409, 'NOT_ELIGIBLE', 'This booking is not eligible for payment yet.');
+      // Product decision, not a backend limit — the API itself allows payment
+      // as soon as 'accepted' (once agreed_price is set). We only surface the
+      // option once the helper has actually started the job, so the customer
+      // isn't asked to pay before work has visibly begun.
+      if (booking.status !== 'in_progress') {
+        throw new ApiError(409, 'NOT_ELIGIBLE', "You can pay once your helper has started the job.");
       }
       try {
         const existing = await getBookingPaymentSummary(bookingId, accessToken);

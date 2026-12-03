@@ -19,6 +19,10 @@ export function YourName() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The phone was free when checked on the previous screen, but could have
+  // been taken in the meantime (race, or re-submitting after going back) —
+  // stay here and offer a way to log in instead, rather than navigating away.
+  const [phoneTaken, setPhoneTaken] = useState(false);
 
   useEffect(() => {
     if (!phone) navigate('/phone', { replace: true });
@@ -32,6 +36,7 @@ export function YourName() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setPhoneTaken(false);
     if (password.length < 8) {
       setError('Password must be at least 8 characters.');
       return;
@@ -54,15 +59,19 @@ export function YourName() {
       navigate('/verify');
     } catch (err) {
       if (err instanceof ApiError && err.code === 'AUTH_PHONE_TAKEN') {
-        setPhone(phone);
-        setNotice('This phone number already has an account. Please log in instead.');
-        navigate('/welcome-back');
+        setPhoneTaken(true);
         return;
       }
       setError(err instanceof ApiError ? err.message : 'Could not create your account. Please try again.');
     } finally {
       setLoading(false);
     }
+  }
+
+  function goToLogin() {
+    setPhone(phone);
+    setNotice('This phone number already has an account. Please log in instead.');
+    navigate('/welcome-back');
   }
 
   return (
@@ -160,6 +169,14 @@ export function YourName() {
         </label>
 
         {error && <p className="text-red-600 text-sm mt-4">{error}</p>}
+        {phoneTaken && (
+          <div className="mt-4 rounded-2xl bg-[#EDF2FC] px-4 py-3 text-sm text-ink">
+            This phone number already has an account.{' '}
+            <button type="button" onClick={goToLogin} className="text-brand font-semibold underline">
+              Log in instead
+            </button>
+          </div>
+        )}
 
         <div className="mt-auto pb-8 pt-8">
           <button

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock, Home as HomeIcon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
+import { LocationPicker, type LocationValue } from '@/components/location/LocationPicker';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import { getServiceCategory, type ServiceCategoryConfig } from '@/data/serviceCategories';
@@ -99,6 +100,11 @@ export function WhenAndWhere() {
   const issue = config.issueOptions.find((o) => o.id === issueId) ?? config.issueOptions[0];
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [location, setLocation] = useState<LocationValue | null>(() =>
+    profile?.address && profile?.latitude != null && profile?.longitude != null
+      ? { address: profile.address, latitude: profile.latitude, longitude: profile.longitude }
+      : null
+  );
   const today = useMemo(() => {
     const t = new Date();
     t.setHours(0, 0, 0, 0);
@@ -126,45 +132,30 @@ export function WhenAndWhere() {
     scrollRef.current?.scrollTo({ left: 0 });
   }, [viewMonth]);
 
-  // The matching engine computes distance from these coordinates — silently
-  // substituting a fixed Lekki Phase 1 point when the profile has none (as
-  // this used to) means the booking gets matched against a location that has
-  // nothing to do with the customer, and a perfectly correct nearby helper
-  // never shows up. Try the profile first, then a live capture, and only then
-  // give up — never fabricate a location.
-  async function resolveCoordinates(): Promise<{ latitude: number; longitude: number }> {
-    if (profile?.latitude != null && profile?.longitude != null) {
-      return { latitude: profile.latitude, longitude: profile.longitude };
-    }
-    return new Promise((resolve, reject) => {
-      if (!navigator.geolocation) {
-        reject(new Error('Could not detect your location. Please add your address with location enabled first.'));
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
-        () => reject(new Error('Could not detect your location. Please enable location access and try again.')),
-        { timeout: 4000 }
-      );
-    });
-  }
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!accessToken || creating) return;
+    if (!location) {
+      setError('Please set where you need help before continuing.');
+      return;
+    }
     setError(null);
     setCreating(true);
     try {
-      const [categories, coords] = await Promise.all([getCategories(), resolveCoordinates()]);
+      const categories = await getCategories();
       const apiCategory = categories.find((c) => c.slug === config.slug);
       if (!apiCategory) throw new Error(`The ${config.headerTitle} service is not available right now.`);
 
       const booking = await createBooking(
         {
           category_id: apiCategory.id,
-          address: profile?.address || '12 Admiralty Way, Lekki Phase 1, Lagos',
-          latitude: coords.latitude,
-          longitude: coords.longitude,
+          // Matching runs on latitude/longitude, not this text (confirmed
+          // live) — so a resolution failure shouldn't block requesting help,
+          // just be honest that the label is unconfirmed rather than passing
+          // off a guess as a real address.
+          address: location.address ?? 'Current location (exact address unavailable)',
+          latitude: location.latitude,
+          longitude: location.longitude,
           urgency: when === 'asap' ? 'urgent' : 'standard',
           duration_hours: issue?.durationHours ?? 2,
           matching_mode: 'manual',
@@ -292,17 +283,8 @@ export function WhenAndWhere() {
         )}
 
         <h2 className="font-display font-semibold text-lg text-ink mt-6">Where?</h2>
-        <div className="bg-panel border border-line rounded-card p-4 flex items-center gap-3 mt-3">
-          <div className="w-10 h-10 rounded-full bg-[#EDF2FC] flex items-center justify-center shrink-0">
-            <HomeIcon className="w-5 h-5 text-brand" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="font-semibold text-ink text-base">Home</div>
-            <div className="text-ink-soft text-sm">{profile?.address || '12 Admiralty Way, Lekki Phase 1, Lagos'}</div>
-          </div>
-          <button type="button" className="text-brand font-semibold text-sm shrink-0">
-            Change
-          </button>
+        <div className="mt-3">
+          <LocationPicker value={location} onChange={setLocation} accessToken={accessToken} />
         </div>
 
         <div className="bg-panel border border-line rounded-card p-4 flex items-center gap-3 mt-3">
@@ -324,7 +306,7 @@ export function WhenAndWhere() {
         {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
 
         <div className="mt-auto pb-8 pt-8">
-          <button type="submit" disabled={creating} className="btn btn-primary w-full disabled:opacity-60">
+          <button type="submit" disabled={creating || !location} className="btn btn-primary w-full disabled:opacity-60">
             {creating ? (
               <>
                 <Spinner className="w-4 h-4" /> Creating request…

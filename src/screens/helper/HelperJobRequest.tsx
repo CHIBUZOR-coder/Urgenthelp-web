@@ -1,10 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { X, MapPin, Hourglass } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
-import { getBooking, acceptBooking, declineBooking, ApiError, type BookingResponse } from '@/lib/api';
+import { getBooking, getHelperBookings, acceptBooking, declineBooking, ApiError, type BookingResponse } from '@/lib/api';
+
+const ACTIVE_HELPER_STATUSES = ['en_route', 'in_progress'] as const;
+
+async function hasActiveJob(accessToken: string) {
+  const { items } = await getHelperBookings({ page_size: 50 }, accessToken);
+  return items.some((b) => ACTIVE_HELPER_STATUSES.includes(b.status as (typeof ACTIVE_HELPER_STATUSES)[number]));
+}
 
 export function HelperJobRequest() {
   const navigate = useNavigate();
@@ -15,21 +22,79 @@ export function HelperJobRequest() {
   const [acting, setActing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [payoutRequired, setPayoutRequired] = useState(false);
+  // Checked once on mount (and again right before accepting, as a race
+  // guard) — the backend itself only enforces this at the en-route
+  // transition, which meant a helper could accept a job, only to hit
+  // HELPER_BUSY the moment they tried to head out. Surfacing it up front at
+  // Accept-time instead avoids that dead end.
+  const [busy, setBusy] = useState(false);
+  // Pauses polling once the helper has tapped accept/decline — respond()
+  // navigates away right after, so there's nothing left here to poll for.
+  const actingOrDone = useRef(false);
 
+  // Polls while this pending offer sits on screen — if the customer cancels,
+  // or (auto-match) another helper accepts first, 'status' moves off
+  // 'matched'/'requested' entirely. Catches that live instead of only
+  // discovering it when the helper taps Accept and the call fails.
   useEffect(() => {
     if (!accessToken || !bookingId) return;
-    getBooking(bookingId, accessToken)
-      .then(setBooking)
-      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load this job. Please try again.'))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+
+    function load() {
+      getBooking(bookingId!, accessToken!)
+        .then((b) => {
+          if (cancelled || actingOrDone.current) return;
+          if (b.status !== 'matched' && b.status !== 'requested') {
+            setBooking(null);
+            setError('This job is no longer available — it may have been cancelled or taken by another helper.');
+            return;
+          }
+          setBooking(b);
+        })
+        .catch((err) => {
+          if (cancelled || actingOrDone.current) return;
+          setBooking(null);
+          setError(
+            err instanceof ApiError && (err.status === 403 || err.status === 404)
+              ? 'This job is no longer available — it may have been cancelled.'
+              : err instanceof ApiError
+                ? err.message
+                : 'Could not load this job. Please try again.'
+          );
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }
+
+    hasActiveJob(accessToken).then((b) => !cancelled && setBusy(b)).catch(() => {});
+
+    load();
+    const timer = window.setInterval(() => {
+      if (!actingOrDone.current && document.visibilityState === 'visible') load();
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [accessToken, bookingId]);
 
   async function respond(action: 'accept' | 'decline') {
     if (!accessToken || !bookingId || acting) return;
+    actingOrDone.current = true;
     setActing(true);
     setError(null);
     setPayoutRequired(false);
     try {
+      if (action === 'accept') {
+        const stillBusy = await hasActiveJob(accessToken);
+        if (stillBusy) {
+          setBusy(true);
+          setError('You have an active job in progress — finish it before accepting a new one.');
+          actingOrDone.current = false;
+          return;
+        }
+      }
       const result = action === 'accept' ? await acceptBooking(bookingId, accessToken) : await declineBooking(bookingId, accessToken);
       if (action === 'decline') {
         navigate('/helper/home');
@@ -46,6 +111,9 @@ export function HelperJobRequest() {
         navigate('/helper/not-chosen');
       }
     } catch (err) {
+      // Didn't navigate away — the helper is still on this screen, so resume
+      // polling (e.g. they're about to go add a payout account and come back).
+      actingOrDone.current = false;
       setError(err instanceof ApiError ? err.message : `Could not ${action} this job. Please try again.`);
       setPayoutRequired(action === 'accept' && err instanceof ApiError && err.code === 'HELPER_PAYOUT_ACCOUNT_REQUIRED');
     } finally {
@@ -120,6 +188,12 @@ export function HelperJobRequest() {
           </div>
         )}
 
+        {busy && !error && (
+          <div className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            You have an active job in progress — finish it before accepting a new one. You can still decline this request.
+          </div>
+        )}
+
         {error && (
           <div className="mt-4">
             <p aria-live="polite" className="text-red-600 text-sm">{error}</p>
@@ -138,11 +212,13 @@ export function HelperJobRequest() {
         )}
 
         <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
-          <button onClick={() => respond('accept')} disabled={acting} className="btn btn-primary w-full disabled:opacity-60">
+          <button onClick={() => respond('accept')} disabled={acting || busy} className="btn btn-primary w-full disabled:opacity-60">
             {acting ? (
               <>
                 <Spinner className="w-4 h-4" /> Responding…
               </>
+            ) : busy ? (
+              'Finish your active job first'
             ) : (
               'Accept'
             )}

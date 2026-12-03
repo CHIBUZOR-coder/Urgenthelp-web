@@ -73,7 +73,11 @@ export function ReportProblem() {
           <span className="text-xs text-ink-soft">Optional</span>
         </div>
         <div className="flex gap-2 mt-3 flex-wrap">
-          <PhotoAddTile photos={photos} onAdd={(url) => setPhotos((p) => [...p, url])} />
+          <PhotoAddTile
+            photos={photos}
+            onAdd={(url) => setPhotos((p) => [...p, url])}
+            onRemove={(i) => setPhotos((p) => p.filter((_, idx) => idx !== i))}
+          />
         </div>
 
         <div className="mt-auto pb-8 pt-8">
