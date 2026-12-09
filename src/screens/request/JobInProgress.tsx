@@ -6,6 +6,7 @@ import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, getBooking, getBookingPaymentSummary, type BookingResponse, type PaymentStatus } from '@/lib/api';
+import { notify } from '@/lib/notify';
 
 function elapsedLabel(sinceIso: string) {
   const elapsed = Math.max(0, Math.floor((Date.now() - new Date(sinceIso).getTime()) / 1000));
@@ -45,6 +46,7 @@ export function JobInProgress() {
       setBooking(b);
       if (b.status === 'completed') {
         stopped.current = true;
+        void notify('Job complete', { body: `${b.category_name ?? 'Your job'} is done.`, tag: `booking-${bookingId}` });
         navigate('/request/job-done', { replace: true });
         return;
       }

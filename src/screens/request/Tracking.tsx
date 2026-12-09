@@ -6,6 +6,8 @@ import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import { getBooking, ApiError } from '@/lib/api';
+import { notify } from '@/lib/notify';
+import { BookingMap } from '@/components/map/BookingMap';
 
 export function Tracking() {
   const navigate = useNavigate();
@@ -15,8 +17,19 @@ export function Tracking() {
   const { accessToken } = useAuth();
   const [serverStatus, setServerStatus] = useState<'accepted' | 'en_route'>('accepted');
   const [persistentError, setPersistentError] = useState<string | null>(null);
+  // Gates the "Checking live booking status" banner to before the first
+  // successful poll only — it had no way to ever turn off, so it kept
+  // showing "Checking..." forever even once the real status above it had
+  // already loaded and settled.
+  const [loaded, setLoaded] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const [pollPaused, setPollPaused] = useState(false);
+  const [destination, setDestination] = useState<{ latitude: number; longitude: number } | null>(null);
+  // One-shot "you are here" context pin — not live-tracked, just where the
+  // customer is right now. There's no backend endpoint for a helper's live
+  // moving position (confirmed against the live API spec), so this map
+  // intentionally shows static points rather than a fabricated moving dot.
+  const [myPosition, setMyPosition] = useState<{ latitude: number; longitude: number } | null>(null);
   const failures = useRef(0);
   const inFlight = useRef(false);
   const stopped = useRef(false);
@@ -38,6 +51,8 @@ export function Tracking() {
       const booking = await getBooking(bookingId, accessToken, controller.current.signal);
       failures.current = 0;
       setPersistentError(null);
+      setLoaded(true);
+      setDestination({ latitude: booking.latitude, longitude: booking.longitude });
       const acceptedOffer =
         Array.isArray(booking.offers) &&
         booking.offers.some(
@@ -52,7 +67,10 @@ export function Tracking() {
       } else if (booking.status === 'in_progress') {
         stopAndNavigate(`/request/in-progress/${bookingId}`);
       } else if (booking.status === 'en_route') {
-        setServerStatus('en_route');
+        setServerStatus((current) => {
+          if (current !== 'en_route') void notify(`${helperFirst} is on the way`, { tag: `booking-${bookingId}` });
+          return 'en_route';
+        });
       } else if (booking.status === 'accepted' || acceptedOffer) {
         setServerStatus('accepted');
       } else if ((booking.status === 'matched' || booking.status === 'requested') && !acceptedOffer) {
@@ -87,6 +105,15 @@ export function Tracking() {
     };
   }, [accessToken, bookingId, contextBookingId, navigate, poll, pollPaused, routeBookingId, setBookingId]);
 
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setMyPosition({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+      () => {},
+      { timeout: 4000 }
+    );
+  }, []);
+
   function retry() {
     failures.current = 0;
     setPersistentError(null);
@@ -108,16 +135,17 @@ export function Tracking() {
   return (
     <FlowScreenShell>
       <div className="relative h-[280px] md:h-[320px] bg-panel-2 overflow-hidden shrink-0">
-        <div className="absolute inset-0 opacity-60">
-          <div className="absolute left-0 right-0 top-[30%] h-4 bg-white" />
-          <div className="absolute left-0 right-0 top-[66%] h-3 bg-white" />
-          <div className="absolute top-0 bottom-0 left-[28%] w-3.5 bg-white" />
-          <div className="absolute top-0 bottom-0 left-[70%] w-4 bg-white" />
-        </div>
-        <button onClick={() => navigate(-1)} aria-label="Back" className="absolute left-5 top-5 w-11 h-11 rounded-full bg-white flex items-center justify-center shadow-card">
+        {destination ? (
+          <BookingMap destination={{ ...destination, label: 'Job address' }} you={myPosition} heightClassName="h-full" />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Spinner className="w-5 h-5 text-ink-faint" />
+          </div>
+        )}
+        <button onClick={() => navigate(-1)} aria-label="Back" className="absolute left-5 top-5 w-11 h-11 rounded-full bg-white flex items-center justify-center shadow-card z-[1000]">
           <ChevronLeft className="w-5 h-5 text-ink" />
         </button>
-        <button className="absolute right-5 top-5 h-11 px-[18px] rounded-full bg-white flex items-center gap-2 shadow-card text-brand font-bold text-sm">
+        <button className="absolute right-5 top-5 h-11 px-[18px] rounded-full bg-white flex items-center gap-2 shadow-card text-brand font-bold text-sm z-[1000]">
           <Phone className="w-4 h-4" /> Call
         </button>
       </div>
@@ -147,12 +175,12 @@ export function Tracking() {
             <p aria-live="polite" className="text-red-700 text-sm mt-1">{persistentError}</p>
             <button onClick={retry} className="btn btn-primary w-full mt-3">Retry</button>
           </div>
-        ) : (
+        ) : !loaded ? (
           <div className="bg-[#EDF2FC] rounded-card-lg p-3.5 flex items-center gap-3 mt-5">
             <ShieldCheck className="w-5 h-5 text-brand shrink-0" />
             <p className="text-ink-soft text-sm flex items-center gap-2"><Spinner className="w-4 h-4" /> Checking live booking status</p>
           </div>
-        )}
+        ) : null}
 
         <div className="mt-auto pt-8 flex items-center justify-center gap-5">
           <button onClick={() => navigate('/request/safety')} className="flex items-center gap-1.5 text-ink-soft font-semibold text-sm"><Siren className="w-4 h-4" /> Safety</button>

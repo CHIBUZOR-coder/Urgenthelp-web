@@ -27,8 +27,23 @@ interface LocationPickerProps {
   accessToken?: string | null;
   /** Scopes the "helpers nearby" hint to a specific service category. */
   categoryId?: string | null;
+  /**
+   * The "helpers nearby" count comes from a public, unauthenticated endpoint
+   * that has no way to know who's asking — so on the helper's own
+   * area-setup screen, their own profile can show up in their own nearby
+   * search once they're online, inflating the count by one. Pass the
+   * current user's own id here (helper screens only) to filter it out.
+   */
+  excludeHelperId?: string | null;
   /** Helper onboarding needs a landmark distinct from the main address — customer booking doesn't. */
   showLandmarkField?: boolean;
+  /**
+   * Helper profiles actually require this (the backend rejects clearing it
+   * to null) — customer addresses don't have a backend field for it at all,
+   * it's purely a display nicety there. Changes the label from "(optional)"
+   * and is enforced by the consuming screen before submit, not here.
+   */
+  landmarkRequired?: boolean;
   /**
    * 'card': starts collapsed to a summary row with a "Change" button (fits the
    * compact "Where?" card pattern). 'inline': always expanded (fits a full-page
@@ -51,7 +66,9 @@ export function LocationPicker({
   onChange,
   accessToken,
   categoryId,
+  excludeHelperId,
   showLandmarkField = false,
+  landmarkRequired = false,
   variant = 'card',
 }: LocationPickerProps) {
   const [editing, setEditing] = useState(variant === 'inline' || !value);
@@ -127,7 +144,11 @@ export function LocationPicker({
     let cancelled = false;
     getHelpersNearby(value.latitude, value.longitude, { category_id: categoryId ?? undefined, limit: 50 }, accessToken ?? undefined)
       .then((helpers) => {
-        if (!cancelled) setNearbyCount(helpers.length);
+        if (cancelled) return;
+        const count = excludeHelperId
+          ? helpers.filter((h) => h.helper_id !== excludeHelperId).length
+          : helpers.length;
+        setNearbyCount(count);
       })
       .catch(() => {
         if (!cancelled) setNearbyCount(null);
@@ -135,7 +156,7 @@ export function LocationPicker({
     return () => {
       cancelled = true;
     };
-  }, [value?.latitude, value?.longitude, categoryId, accessToken]);
+  }, [value?.latitude, value?.longitude, categoryId, accessToken, excludeHelperId]);
 
   // Resolves a human-readable label for GPS coordinates. Never invents one:
   // if reverse geocoding fails or there's no token to call it with, commits
@@ -272,7 +293,9 @@ export function LocationPicker({
 
       {showLandmarkField && (
         <label className="block">
-          <span className="text-xs font-semibold text-ink-soft">Nearest landmark (optional)</span>
+          <span className="text-xs font-semibold text-ink-soft">
+            Nearest landmark{landmarkRequired ? '' : ' (optional)'}
+          </span>
           <input
             type="text"
             value={value?.nearestLandmark ?? ''}

@@ -88,6 +88,14 @@ export function HelperAreaHours() {
   async function continueToNext() {
     if (!accessToken || !location) return;
     setError(null);
+    // Caught here instead of only after a 422 round-trip — the backend
+    // requires a landmark (rejects clearing it to null), so tell the helper
+    // in plain words up front rather than letting them submit and hit a
+    // translated backend error.
+    if (!location.nearestLandmark?.trim()) {
+      setError('Please add your nearest landmark so customers can find you.');
+      return;
+    }
     setSaving(true);
     try {
       const availability_schedule: AvailabilitySchedule = {};
@@ -102,7 +110,7 @@ export function HelperAreaHours() {
           longitude: location.longitude,
         }),
         updateHelperMe(
-          { service_radius_km: radiusKm, availability_schedule, nearest_landmark: location.nearestLandmark || null },
+          { service_radius_km: radiusKm, availability_schedule, nearest_landmark: location.nearestLandmark },
           accessToken
         ),
       ]);
@@ -132,7 +140,9 @@ export function HelperAreaHours() {
           value={location}
           onChange={handleLocationChange}
           accessToken={accessToken}
+          excludeHelperId={profile?.id}
           showLandmarkField
+          landmarkRequired
           variant="inline"
         />
 

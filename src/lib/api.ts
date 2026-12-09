@@ -60,6 +60,14 @@ function toFriendlyMessage(raw: string): string {
   if (/\bsms\b/i.test(raw) || /\botp\b.*\bprovider\b/i.test(raw)) {
     return "We couldn't send your verification code. Please try again in a moment.";
   }
+  // Raw Pydantic validation wording (e.g. "Value error, nearest_landmark
+  // cannot be explicitly set to null", "field required") — a schema-level
+  // detail, not something a user can act on. Should ideally never reach
+  // here at all (fix the request that triggered it), but this is the
+  // backstop so a future one doesn't leak verbatim to a screen.
+  if (/^value error[,:]/i.test(raw) || /^(field required|none is not an allowed value)/i.test(raw)) {
+    return "Something about this didn't save correctly. Please try again.";
+  }
   return raw;
 }
 

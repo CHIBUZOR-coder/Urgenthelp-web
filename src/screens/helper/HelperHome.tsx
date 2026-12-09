@@ -5,7 +5,8 @@ import { AppShell, HELPER_NAV_ITEMS } from '@/components/shell/AppShell';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
-import { getHelperMe, updateHelperMe, getHelperBookings, ApiError, type BookingResponse } from '@/lib/api';
+import { useHelperPendingJob } from '@/context/HelperPendingJobContext';
+import { getHelperMe, updateHelperMe, ApiError } from '@/lib/api';
 import { THIS_WEEK_TOTAL } from '@/mocks/helperEarnings';
 
 export function HelperHome() {
@@ -22,8 +23,7 @@ export function HelperHome() {
     (profile?.latitude != null && profile?.longitude != null ? 'Location captured' : '');
   const [toggling, setToggling] = useState(false);
   const [toggleError, setToggleError] = useState<string | null>(null);
-  const [pendingJob, setPendingJob] = useState<BookingResponse | null>(null);
-  const [pendingJobError, setPendingJobError] = useState<string | null>(null);
+  const { pendingJob, error: pendingJobError } = useHelperPendingJob();
 
   // The toggle is local-only state by default (HelperJobContext) — sync it to
   // the backend's real is_available on mount so it doesn't lie about status
@@ -34,45 +34,6 @@ export function HelperHome() {
       .then((p) => setOnline(p.is_available))
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accessToken]);
-
-  // "matched" is the booking status while this helper has a pending offer.
-  // Refresh while Home stays open because there is no real-time push yet.
-  useEffect(() => {
-    if (!accessToken) return;
-    const token = accessToken;
-
-    let active = true;
-    let inFlight = false;
-
-    async function refreshPendingJob() {
-      if (inFlight) return;
-      inFlight = true;
-      try {
-        const res = await getHelperBookings({ status: 'matched', page_size: 1 }, token);
-        if (!active) return;
-        const nextJob = res.items[0] ?? null;
-        setPendingJob((current) =>
-          current?.id === nextJob?.id && current?.updated_at === nextJob?.updated_at ? current : nextJob
-        );
-        setPendingJobError(null);
-      } catch (err) {
-        if (!active) return;
-        setPendingJobError(err instanceof ApiError ? err.message : 'Could not check for new job offers. Please try again.');
-      } finally {
-        inFlight = false;
-      }
-    }
-
-    void refreshPendingJob();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refreshPendingJob();
-    }, 5000);
-
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
   }, [accessToken]);
 
   async function toggleOnline() {

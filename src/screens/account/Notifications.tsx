@@ -4,6 +4,11 @@ import { ChevronLeft } from 'lucide-react';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
 import { getNotificationPreferences, updateNotificationPreferences, ApiError, type PreferenceItem } from '@/lib/api';
+import {
+  notificationsSupported,
+  notificationPermission,
+  requestNotificationPermission,
+} from '@/lib/notify';
 
 // Real event_type values are dot-separated ("booking.matched"), channels are
 // plain words ("sms") — handle both without assuming which one we're given.
@@ -27,6 +32,7 @@ export function Notifications() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [devicePermission, setDevicePermission] = useState(notificationPermission());
 
   useEffect(() => {
     if (!accessToken) return;
@@ -55,6 +61,11 @@ export function Notifications() {
     }
     return Array.from(byEvent.entries());
   }, [preferences]);
+
+  async function enableDeviceNotifications() {
+    const result = await requestNotificationPermission();
+    setDevicePermission(result);
+  }
 
   async function toggle(item: PreferenceItem) {
     if (!accessToken) return;
@@ -90,6 +101,24 @@ export function Notifications() {
       </header>
 
       <div className="max-w-2xl mx-auto px-5 md:px-8 pb-10">
+        {notificationsSupported() && (
+          <div className="bg-panel border border-line rounded-card-lg p-4 mb-4">
+            <div className="font-semibold text-ink text-sm">Notifications on this device</div>
+            <div className="text-ink-soft text-sm mt-0.5">
+              {devicePermission === 'granted'
+                ? "You'll see alerts here while this app is open — new jobs, status updates and more."
+                : devicePermission === 'denied'
+                  ? 'Blocked in your browser settings. Enable notifications for this site to turn it back on.'
+                  : 'Turn this on to get instant alerts on this device while the app is open.'}
+            </div>
+            {devicePermission === 'default' && (
+              <button type="button" onClick={enableDeviceNotifications} className="btn btn-primary mt-3">
+                Enable notifications
+              </button>
+            )}
+          </div>
+        )}
+
         {loading && (
           <div className="flex justify-center py-10">
             <Spinner className="w-6 h-6 text-ink-faint" />

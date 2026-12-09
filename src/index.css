@@ -35,6 +35,12 @@ h1, h2, h3, .font-display { font-family: 'Outfit', system-ui, sans-serif; }
   height: auto !important;
 }
 
+/* Tailwind's preflight resets img { max-width: 100%; height: auto }, which
+   shrinks/distorts Leaflet's 256x256 tile images (they rely on their natural
+   size inside absolutely-positioned tile containers). Undo it scoped to the
+   map only. */
+.leaflet-container img { max-width: none !important; }
+
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: rgba(22,24,29,0.15); border-radius: 8px; }
 

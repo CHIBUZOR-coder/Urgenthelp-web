@@ -53,6 +53,14 @@ export function HelperPhone() {
     navigate('/welcome-back');
   }
 
+  // Lets someone realize mid-form they meant to sign up as a customer
+  // instead, without losing what they've already typed or backing out to
+  // ChooseRole.
+  function switchToCustomer() {
+    setAuthPhone(value);
+    navigate('/phone');
+  }
+
   return (
     <FlowScreenShell>
       <FlowHeader />
@@ -60,6 +68,20 @@ export function HelperPhone() {
         <div className="w-[52px] h-[52px] rounded-2xl bg-brand flex items-center justify-center text-white font-black font-display text-lg">
           UH
         </div>
+
+        <div className="flex p-1 bg-panel-2 rounded-pill mt-6">
+          <button
+            type="button"
+            onClick={switchToCustomer}
+            className="flex-1 h-10 rounded-pill text-sm font-bold text-ink-soft"
+          >
+            Customer
+          </button>
+          <span className="flex-1 h-10 rounded-pill text-sm font-bold flex items-center justify-center bg-panel text-ink">
+            Helper
+          </span>
+        </div>
+
         <h1 className="font-display font-semibold text-[28px] leading-[32px] tracking-[-0.0286em] text-ink mt-6">
           Let's set up your helper account
         </h1>
