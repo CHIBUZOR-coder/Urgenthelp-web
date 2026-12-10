@@ -5,12 +5,13 @@ import { Search, Check, Hourglass, X } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
-import { matchBooking, cancelBooking } from '@/lib/api';
+import { matchBooking, cancelBooking, ApiError } from '@/lib/api';
 import { toMatchCandidate } from '@/lib/candidates';
 
 export function FindingHelpers() {
   const navigate = useNavigate();
-  const { bookingId, priceRange, setCandidates } = useBookingRequest();
+  const { bookingId, priceRange, offeredPrice, setCandidates } = useBookingRequest();
+  const price = offeredPrice ?? priceRange?.recommended ?? 0;
   const { accessToken } = useAuth();
   const [status, setStatus] = useState<'searching' | 'found' | 'none' | 'error'>('searching');
 
@@ -20,7 +21,20 @@ export function FindingHelpers() {
       return;
     }
     let cancelled = false;
-    matchBooking(bookingId, accessToken)
+    // Prefer helpers who are free right now, but a helper nearby with the
+    // right category who's just currently mid-job on something else
+    // shouldn't make this look like "no helpers available" at all — retry
+    // including busy helpers before actually giving up. Verified live: a
+    // zero-candidate match doesn't come back as a 200 with an empty array —
+    // the backend rejects it with BOOKING_NO_HELPERS_AVAILABLE, so the retry
+    // has to happen in the catch, not by inspecting a successful response.
+    matchBooking(bookingId, accessToken, false)
+      .catch((err) => {
+        if (err instanceof ApiError && err.code === 'BOOKING_NO_HELPERS_AVAILABLE') {
+          return matchBooking(bookingId, accessToken, true);
+        }
+        throw err;
+      })
       .then((res) => {
         if (cancelled) return;
         if (res.candidates.length === 0) {
@@ -28,7 +42,7 @@ export function FindingHelpers() {
           navigate('/request/no-helpers', { replace: true });
           return;
         }
-        setCandidates(res.candidates.map((c) => toMatchCandidate(c, priceRange)));
+        setCandidates(res.candidates.map((c) => toMatchCandidate(c, price)));
         setStatus('found');
         navigate('/request/offers', { replace: true });
       })
@@ -106,7 +120,7 @@ export function FindingHelpers() {
           Finding your helpers
         </h1>
         <p className="text-ink-soft text-base mt-2 max-w-xs">
-          We've sent your job to 3 top-rated cleaners near Lekki. Offers usually arrive in under 5 minutes.
+          We're matching you with a verified helper near your address. This usually takes under a minute.
         </p>
 
         <div className="bg-panel border border-line rounded-card-lg p-4 w-full mt-6 text-left">

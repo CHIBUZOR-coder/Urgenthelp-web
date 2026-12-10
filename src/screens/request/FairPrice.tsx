@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { SprayCan, ListChecks, Clock, MapPin, Info } from 'lucide-react';
+import { SprayCan, ListChecks, Clock, MapPin, Info, Minus, Plus } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 
@@ -31,17 +31,24 @@ const COVERS = [
 ];
 
 const STEPS = [
-  { title: 'Up to 3 verified cleaners send offers', desc: 'They can adjust the price a little — never more than 30%.' },
+  { title: 'Up to 3 verified cleaners send offers', desc: 'Compare who responds and when.' },
   { title: 'You compare and choose', desc: 'See ratings, reviews and arrival time side by side.' },
   { title: 'Pay safely', desc: 'We hold your money until you confirm the job is done.' },
 ];
 
 export function FairPrice() {
   const navigate = useNavigate();
-  const { priceRange } = useBookingRequest();
+  const { priceRange, offeredPrice, setOfferedPrice } = useBookingRequest();
   const minimum = priceRange?.minimum ?? 18000;
   const recommended = priceRange?.recommended ?? 21000;
   const maximum = priceRange?.maximum ?? 24000;
+  const selected = offeredPrice ?? recommended;
+  const pct = maximum > minimum ? ((selected - minimum) / (maximum - minimum)) * 100 : 50;
+  const step = Math.max(1, Math.round((maximum - minimum) / 100));
+
+  function adjust(delta: number) {
+    setOfferedPrice(Math.min(maximum, Math.max(minimum, selected + delta)));
+  }
 
   return (
     <FlowScreenShell>
@@ -54,22 +61,52 @@ export function FairPrice() {
         </div>
 
         <div className="flex flex-col items-center text-center pt-5 pb-1">
-          <span className="text-ink-soft font-semibold text-sm">Your fair price</span>
-          <span className="font-display font-semibold text-[32px] leading-[36px] tracking-[-0.0313em] text-ink mt-2">
-            ₦{minimum.toLocaleString()} – ₦{maximum.toLocaleString()}
-          </span>
+          <span className="text-ink-soft font-semibold text-sm">Your offer</span>
+          <div className="flex items-center gap-4 mt-2">
+            <button
+              type="button"
+              onClick={() => adjust(-step)}
+              disabled={selected <= minimum}
+              aria-label="Decrease offer"
+              className="w-9 h-9 rounded-full bg-panel border border-line flex items-center justify-center text-ink shrink-0 disabled:opacity-40"
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+            <span className="font-display font-semibold text-[32px] leading-[36px] tracking-[-0.0313em] text-ink">
+              ₦{Math.round(selected).toLocaleString()}
+            </span>
+            <button
+              type="button"
+              onClick={() => adjust(step)}
+              disabled={selected >= maximum}
+              aria-label="Increase offer"
+              className="w-9 h-9 rounded-full bg-panel border border-line flex items-center justify-center text-ink shrink-0 disabled:opacity-40"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
           <p className="text-ink-soft text-sm mt-2 max-w-xs">
-            Most deep cleans like yours in Lekki cost about ₦{recommended.toLocaleString()}.
+            Fair range for this job: ₦{minimum.toLocaleString()} – ₦{maximum.toLocaleString()}. Most deep cleans
+            like yours in Lekki cost about ₦{recommended.toLocaleString()}.
           </p>
         </div>
 
-        <div className="relative h-10 mt-2">
-          <div className="absolute left-0 right-0 top-2 h-2 rounded-pill bg-line" />
-          <div className="absolute top-2 h-2 rounded-pill bg-brand" style={{ left: '26%', width: '49%' }} />
-          <div className="absolute top-0 w-5 h-5 rounded-full bg-white border-4 border-brand" style={{ left: '47%' }} />
-          <span className="absolute left-0 top-[26px] text-xs text-ink-soft">₦{Math.round(minimum * 0.78).toLocaleString()}</span>
-          <span className="absolute top-[26px] text-xs text-ink-soft" style={{ left: '43%' }}>Typical</span>
-          <span className="absolute right-0 top-[26px] text-xs text-ink-soft">₦{Math.round(maximum * 1.17).toLocaleString()}</span>
+        <div className="px-1 mt-2">
+          <input
+            type="range"
+            className="fair-price-slider w-full"
+            min={minimum}
+            max={maximum}
+            step={Math.max(1, Math.round((maximum - minimum) / 100))}
+            value={selected}
+            onChange={(e) => setOfferedPrice(Number(e.target.value))}
+            style={{ background: `linear-gradient(to right, #1E4BB8 ${pct}%, #E5E7EB ${pct}%)` }}
+            aria-label="Your offered price"
+          />
+          <div className="flex justify-between mt-1.5">
+            <span className="text-xs text-ink-soft">₦{minimum.toLocaleString()}</span>
+            <span className="text-xs text-ink-soft">₦{maximum.toLocaleString()}</span>
+          </div>
         </div>
 
         <div className="bg-panel border border-line rounded-card-lg p-4 mt-6">

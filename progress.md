@@ -1,6 +1,6 @@
 # UrgentHelp Web — Progress
 
-Last updated: 2026-11-23 (session 3)
+Last updated: 2026-12-10 (session 4)
 Backend Swagger: https://34.255.6.62.sslip.io/docs (OpenAPI: https://34.255.6.62.sslip.io/openapi.json)
 
 ## 1. What this project is
@@ -370,3 +370,97 @@ once that field exists.
 - `generatePassword()` in `api.ts` auto-generates a password client-side during signup
   (no password field in the signup UI) — confirm this matches the backend's intended auth
   model long-term rather than being a placeholder.
+
+## 7. Session 4 (2026-12-10) — messaging, notifications, geo UX, admin panel, PWA, maps
+
+Full re-audit of the live backend (66 endpoints total, re-verified twice this session —
+nothing new added by the backend between checks). 60 consumed; the 6 not are all accounted
+for: `POST /payments/webhook` (server-to-server only), `POST /messages/ws-ticket` (see
+WebSocket finding below), `GET /reviews/` + `GET /wallet/` (literal `{"status":
+"not_implemented"}` stubs, skipped per product call), `GET /health` (ops only), and
+`POST /auth/email/send` + `POST /auth/email/verify` (a second, unauthenticated email-OTP pair
+that reads like it was meant for registration-time dual verification — unused because
+onboarding never requires email verification today, a product decision not a bug).
+
+**New features wired:**
+
+- **Messaging** (REST + polling, not WebSocket — see below): `src/screens/account/Messages.tsx`,
+  `HelperMessages.tsx`, `Chat.tsx`, `HelperChat.tsx`, `src/components/messaging/
+  ConversationThread.tsx`. Replaced the old `src/mocks/{chat,helperMessages}.ts` entirely.
+- **Notifications**: real channel×event-type preference matrix
+  (`GET/PUT /notifications/preferences`) replacing the old mock feed —
+  `src/screens/account/Notifications.tsx`. There is no feed endpoint; this is settings, not
+  an activity list.
+- **Geo/location UX**: `src/components/location/LocationPicker.tsx` (GPS-first, curated
+  landmark chips sorted by real proximity via `src/data/landmarks.ts`, LocationIQ-backed
+  address autocomplete as fallback, live "N helpers nearby" hint via `GET /helpers/nearby`).
+  Wired into `WhenAndWhere.tsx`, `YourAddress.tsx`, `HelperAreaHours.tsx`.
+- **Admin panel**: `src/admin/` (separate `AdminAuthContext`, own layout/nav, lazy-loaded via
+  `React.lazy()` so none of it ships in the default customer/helper bundle) — users,
+  verifications, categories, booking stats.
+- **PWA**: installable (manifest + icons generated from the in-app "UH" mark + service worker
+  via `vite-plugin-pwa`), device-local notifications (`src/lib/notify.ts`) for new job
+  offers/helper-en-route/job-complete (foreground/backgrounded tab only — not real push, see
+  backend gap below), and an install nudge: auto-popup banner
+  (`src/components/InstallAppBanner.tsx`) plus a permanent "Install app" row in both
+  Account/Profile settings linking to `src/screens/InstallApp.tsx`.
+- **Real booking map**: `src/components/map/BookingMap.tsx` (Leaflet + OpenStreetMap tiles,
+  free, no API key) replaced the fully-fake CSS mockups in `Tracking.tsx` and
+  `HelperNavigate.tsx` — shows the real destination pin plus a one-time GPS "you are here"
+  pin and a dashed route line between them. **Not live-moving** — there's no backend endpoint
+  for a helper's live position (see below), so this is deliberately static rather than
+  fabricated.
+
+**New real bugs found and fixed this session** (selected, non-exhaustive):
+
+- `Splash.tsx` silently auto-resumed a stale (possibly days-old, wrong-role) signup attempt
+  past `ChooseRole` entirely — root cause of several confusing "registered as X, got logged in
+  as Y" reports. Removed; every fresh signup now starts at `ChooseRole` for real.
+- `JobInProgress.tsx` was 100% mocked (fake checklist, fake stopwatch, auto-navigated to
+  "done" after 3.5s regardless of real status) and had no payment entry point at all — fully
+  rebuilt to poll real status and show "Pay now" once a job is actually in progress.
+- `HelperJobRequest.tsx`: backend only enforces "helper busy" at the `en-route` transition, not
+  `accept` — a helper could accept a job and only discover they were double-booked when trying
+  to head out. Now checked proactively before Accept is even enabled.
+- `FindingHelpers.tsx`: a zero-candidate match doesn't come back as 200+empty-array, it's an
+  HTTP `BOOKING_NO_HELPERS_AVAILABLE` error — the retry-with-`include_busy=true` logic has to
+  live in the `.catch()`, not by inspecting a successful response (verified live with a
+  disposable helper/customer pair).
+- `HelperAreaHours.tsx` sent an explicit `null` for `nearest_landmark` when left blank; the
+  backend rejects that outright ("cannot be explicitly set to null") with a raw Pydantic
+  error. Field is now properly required (label no longer lies and says "optional") with a
+  friendly client-side check before submit.
+- `FairPrice.tsx`'s price slider was pure decoration — hardcoded thumb position, no `onChange`,
+  even its min/max labels were computed from the wrong numbers. Rebuilt as a real `<input
+  type="range">` plus +/- stepper, bound to `BookingRequestContext.offeredPrice`, which now
+  flows through to every candidate's displayed price on `Offers.tsx`/`HelperProfile.tsx` via
+  `src/lib/candidates.ts`.
+- Self-inflating "helpers nearby" count: `GET /helpers/nearby` is unauthenticated, so a helper
+  checking their own coverage area on `HelperAreaHours.tsx` could count themselves. Fixed with
+  an `excludeHelperId` prop on `LocationPicker`.
+
+**Backend gaps found, specced, not built** (handed to the backend dev, one `.md` file each):
+
+- `PUSH_NOTIFICATIONS_BACKEND_SPEC.md` — no push-subscription-registration endpoint exists;
+  device notifications today only work while the app/tab is open.
+- `LIVE_LOCATION_BACKEND_SPEC.md` — no endpoint for a helper to push live
+  lat/lng against a booking; confirmed via live OpenAPI spec, not an assumption.
+- `PRICE_NEGOTIATION_BACKEND_SPEC.md` — confirmed live (test booking taken through
+  accept): `agreed_price` auto-copies `recommended_price` the instant a helper accepts, with
+  zero input from either party. `CreateBookingRequest` rejects an unrecognized `offered_price`
+  field outright (`422 extra_forbidden`, tested directly) — so neither "customer adjusts the
+  price" nor "helper counters" can actually change what's charged until this ships. The
+  frontend UI for both halves is built and ready (`FairPrice.tsx`'s slider,
+  `HelperJobRequest.tsx`'s Accept/Counter/Decline three-way choice calling a `counterOffer()`
+  API function) — it fails with a clear "not available yet" message today rather than a raw
+  404, and needs no further frontend work once the backend ships the fields/endpoints described
+  in the spec.
+- **WebSocket confirmed still blocked at the infra level**, re-tested live this session with a
+  fresh ticket against 6 candidate paths — all `403 Forbidden` on the upgrade handshake itself
+  (not an auth issue). No SSE or long-polling endpoint exists either. REST + polling remains
+  the only real-time mechanism available until someone fixes the reverse-proxy/Cloudflare
+  config in front of the API.
+
+**Known limitation, not a bug:** the booking map's second pin ("you are here") is a one-time
+GPS read taken when the screen loads, not a continuous track — it will not move again even if
+the device physically does, until `LIVE_LOCATION_BACKEND_SPEC.md` is implemented.

@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { X, MapPin, Hourglass } from 'lucide-react';
+import { X, MapPin, Hourglass, Handshake } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
-import { getBooking, getHelperBookings, acceptBooking, declineBooking, ApiError, type BookingResponse } from '@/lib/api';
+import {
+  getBooking,
+  getHelperBookings,
+  acceptBooking,
+  declineBooking,
+  counterOffer,
+  ApiError,
+  type BookingResponse,
+} from '@/lib/api';
 
 const ACTIVE_HELPER_STATUSES = ['en_route', 'in_progress'] as const;
 
@@ -28,6 +36,15 @@ export function HelperJobRequest() {
   // HELPER_BUSY the moment they tried to head out. Surfacing it up front at
   // Accept-time instead avoids that dead end.
   const [busy, setBusy] = useState(false);
+  // Counter-offer is a distinct third path, not yet live on the backend
+  // (see PRICE_NEGOTIATION_BACKEND_SPEC.md) — kept as its own state so
+  // opening it doesn't disturb the accept/decline error state, and so a
+  // sent counter can show its own quiet "waiting on the customer" screen
+  // instead of acting like Accept did (which navigates away immediately).
+  const [countering, setCountering] = useState(false);
+  const [counterPrice, setCounterPrice] = useState('');
+  const [counterError, setCounterError] = useState<string | null>(null);
+  const [counterSent, setCounterSent] = useState(false);
   // Pauses polling once the helper has tapped accept/decline — respond()
   // navigates away right after, so there's nothing left here to poll for.
   const actingOrDone = useRef(false);
@@ -50,6 +67,16 @@ export function HelperJobRequest() {
             return;
           }
           setBooking(b);
+          // Once a counter is sent, the booking itself stays 'matched' (the
+          // customer hasn't decided yet) — what to watch instead is this
+          // helper's own offer moving to a final state.
+          if (counterSent) {
+            const myOffer = b.offers.find((o) => o.helper_id === profile?.id);
+            if (myOffer?.status === 'accepted') navigate(`/helper/job-won/${bookingId}`);
+            else if (myOffer && ['declined', 'superseded', 'expired'].includes(myOffer.status)) {
+              navigate('/helper/not-chosen');
+            }
+          }
         })
         .catch((err) => {
           if (cancelled || actingOrDone.current) return;
@@ -77,7 +104,7 @@ export function HelperJobRequest() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [accessToken, bookingId]);
+  }, [accessToken, bookingId, counterSent, profile?.id, navigate]);
 
   async function respond(action: 'accept' | 'decline') {
     if (!accessToken || !bookingId || acting) return;
@@ -116,6 +143,32 @@ export function HelperJobRequest() {
       actingOrDone.current = false;
       setError(err instanceof ApiError ? err.message : `Could not ${action} this job. Please try again.`);
       setPayoutRequired(action === 'accept' && err instanceof ApiError && err.code === 'HELPER_PAYOUT_ACCOUNT_REQUIRED');
+    } finally {
+      setActing(false);
+    }
+  }
+
+  async function submitCounter() {
+    if (!accessToken || !bookingId || acting) return;
+    const price = Number(counterPrice);
+    if (!counterPrice || Number.isNaN(price) || price <= 0) {
+      setCounterError('Enter a valid amount.');
+      return;
+    }
+    setActing(true);
+    setCounterError(null);
+    try {
+      await counterOffer(bookingId, price, accessToken);
+      setCountering(false);
+      setCounterSent(true);
+    } catch (err) {
+      setCounterError(
+        err instanceof ApiError && err.status === 404
+          ? "Countering isn't available yet — try Accept or Decline instead."
+          : err instanceof ApiError
+            ? err.message
+            : 'Could not send your counter offer. Please try again.'
+      );
     } finally {
       setActing(false);
     }
@@ -211,22 +264,91 @@ export function HelperJobRequest() {
           </div>
         )}
 
-        <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
-          <button onClick={() => respond('accept')} disabled={acting || busy} className="btn btn-primary w-full disabled:opacity-60">
-            {acting ? (
-              <>
-                <Spinner className="w-4 h-4" /> Responding…
-              </>
-            ) : busy ? (
-              'Finish your active job first'
-            ) : (
-              'Accept'
+        {counterSent ? (
+          <div className="mt-auto pb-8 pt-8 flex flex-col items-center text-center gap-2">
+            <span className="w-11 h-11 rounded-full bg-[#EDF2FC] flex items-center justify-center text-brand">
+              <Handshake className="w-5 h-5" />
+            </span>
+            <p className="font-semibold text-ink text-base">
+              You offered ₦{Number(counterPrice).toLocaleString()}
+            </p>
+            <p className="text-ink-soft text-sm max-w-xs">
+              Waiting for the customer to respond — we'll let you know as soon as they do.
+            </p>
+          </div>
+        ) : countering ? (
+          <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
+            <label className="block">
+              <span className="text-sm font-semibold text-ink">Your price</span>
+              <div className="mt-2 flex items-center gap-2.5 bg-white border-2 border-brand rounded-2xl px-4 h-14">
+                <span className="text-ink font-semibold">₦</span>
+                <span className="w-px h-6 bg-line" />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  autoFocus
+                  value={counterPrice}
+                  onChange={(e) => {
+                    setCounterPrice(e.target.value);
+                    setCounterError(null);
+                  }}
+                  placeholder={booking.recommended_price?.toString() ?? ''}
+                  className="flex-1 bg-transparent outline-none text-ink placeholder:text-ink-faint"
+                />
+              </div>
+            </label>
+            {counterError && <p aria-live="polite" className="text-red-600 text-sm">{counterError}</p>}
+            <button onClick={submitCounter} disabled={acting} className="btn btn-primary w-full disabled:opacity-60">
+              {acting ? (
+                <>
+                  <Spinner className="w-4 h-4" /> Sending…
+                </>
+              ) : (
+                'Send counter offer'
+              )}
+            </button>
+            <button
+              onClick={() => {
+                setCountering(false);
+                setCounterError(null);
+              }}
+              disabled={acting}
+              className="text-ink-soft font-semibold text-sm disabled:opacity-60"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
+            <button onClick={() => respond('accept')} disabled={acting || busy} className="btn btn-primary w-full disabled:opacity-60">
+              {acting ? (
+                <>
+                  <Spinner className="w-4 h-4" /> Responding…
+                </>
+              ) : busy ? (
+                'Finish your active job first'
+              ) : (
+                'Accept'
+              )}
+            </button>
+            {!busy && (
+              <button
+                onClick={() => {
+                  setCounterPrice(booking.recommended_price?.toString() ?? '');
+                  setCountering(true);
+                }}
+                disabled={acting}
+                className="btn btn-ghost w-full disabled:opacity-60 gap-2"
+              >
+                <Handshake className="w-[18px] h-[18px]" />
+                Counter offer
+              </button>
             )}
-          </button>
-          <button onClick={() => respond('decline')} disabled={acting} className="text-ink-soft font-semibold text-sm disabled:opacity-60">
-            Decline
-          </button>
-        </div>
+            <button onClick={() => respond('decline')} disabled={acting} className="text-ink-soft font-semibold text-sm disabled:opacity-60">
+              Decline
+            </button>
+          </div>
+        )}
       </div>
     </FlowScreenShell>
   );

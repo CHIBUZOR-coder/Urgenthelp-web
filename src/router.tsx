@@ -16,6 +16,7 @@ import { Account } from './screens/account/Account';
 import { PersonalInfo } from './screens/account/PersonalInfo';
 import { VerifyEmail } from './screens/account/VerifyEmail';
 import { Notifications } from './screens/account/Notifications';
+import { InstallApp } from './screens/InstallApp';
 import { Messages } from './screens/account/Messages';
 import { Chat } from './screens/account/Chat';
 import { RequestWizardLayout } from './screens/request/RequestWizardLayout';
@@ -91,6 +92,7 @@ export const router = createBrowserRouter([
   { path: '/personal-info', element: <PersonalInfo /> },
   { path: '/verify-email', element: <VerifyEmail /> },
   { path: '/notifications', element: <Notifications /> },
+  { path: '/install-app', element: <InstallApp /> },
   { path: '/messages', element: <Messages /> },
   { path: '/chat/:bookingId', element: <Chat /> },
   {

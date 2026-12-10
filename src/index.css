@@ -35,6 +35,38 @@ h1, h2, h3, .font-display { font-family: 'Outfit', system-ui, sans-serif; }
   height: auto !important;
 }
 
+/* Custom thumb for the fair-price range slider (FairPrice.tsx) — the track's
+   filled/unfilled color split is done inline via a linear-gradient background
+   on the input itself (sized per the current value), this just restyles the
+   draggable handle to match the app's existing circular-knob look. */
+input[type='range'].fair-price-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 9999px;
+  outline: none;
+}
+input[type='range'].fair-price-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: white;
+  border: 4px solid #1E4BB8;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+input[type='range'].fair-price-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: white;
+  border: 4px solid #1E4BB8;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+
 /* Tailwind's preflight resets img { max-width: 100%; height: auto }, which
    shrinks/distorts Leaflet's 256x256 tile images (they rely on their natural
    size inside absolutely-positioned tile containers). Undo it scoped to the

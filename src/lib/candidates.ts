@@ -1,4 +1,4 @@
-import type { MatchCandidateSchema, PriceRange } from '@/lib/api';
+import type { MatchCandidateSchema } from '@/lib/api';
 import type { MatchCandidate } from '@/types';
 import { fallbackAvatarUrl } from '@/lib/avatar';
 
@@ -7,11 +7,16 @@ import { fallbackAvatarUrl } from '@/lib/avatar';
 // structural changes. Fields with no backend equivalent get an honest,
 // clearly-derived placeholder rather than fabricated data:
 // - price_quote: the backend has no per-candidate price — every candidate
-//   shows the same booking-level recommended price.
+//   shows the same one price. The caller passes whatever the customer's own
+//   offer currently is (BookingRequestContext.offeredPrice, which itself
+//   defaults to priceRange.recommended) — not priceRange.recommended
+//   directly — so adjusting the FairPrice slider is reflected here too, even
+//   though the backend has nowhere to actually accept that value yet (see
+//   PRICE_NEGOTIATION_BACKEND_SPEC.md).
 // - eta_minutes: not returned by the API — roughly derived from distance_km.
 // - years_experience: not returned, and not actually rendered anywhere in the
 //   current UI — set to 0.
-export function toMatchCandidate(c: MatchCandidateSchema, priceRange: PriceRange | null): MatchCandidate {
+export function toMatchCandidate(c: MatchCandidateSchema, price: number): MatchCandidate {
   return {
     helper_id: c.helper_id,
     display_name: c.full_name,
@@ -22,7 +27,7 @@ export function toMatchCandidate(c: MatchCandidateSchema, priceRange: PriceRange
     rating: c.avg_rating,
     years_experience: 0,
     jobs_completed: c.completed_jobs_count,
-    price_quote: priceRange?.recommended ?? 0,
+    price_quote: price,
     verified: c.is_id_verified,
   };
 }

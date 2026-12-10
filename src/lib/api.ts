@@ -647,7 +647,12 @@ export type BookingStatus =
   | 'cancelled'
   | 'disputed';
 
-export type BookingOfferStatus = 'pending' | 'accepted' | 'declined' | 'superseded' | 'expired';
+// 'countered' + countered_price below are per PRICE_NEGOTIATION_BACKEND_SPEC.md
+// — not live on the backend yet. Kept optional/response-side-only (same
+// pattern as BookingResponse.scheduled_at) so reading them is a no-op until
+// the backend ships support; counterOffer()/acceptCounterOffer() below will
+// 404 until then.
+export type BookingOfferStatus = 'pending' | 'accepted' | 'declined' | 'superseded' | 'expired' | 'countered';
 
 export interface BookingOfferSummary {
   id: string;
@@ -656,6 +661,7 @@ export interface BookingOfferSummary {
   rank: number;
   status: BookingOfferStatus;
   responded_at: string | null;
+  countered_price?: number | null;
 }
 
 export interface BookingResponse {
@@ -733,6 +739,25 @@ export function acceptBooking(bookingId: string, accessToken: string) {
 
 export function declineBooking(bookingId: string, accessToken: string) {
   return request<BookingResponse>(`/api/v1/bookings/${bookingId}/decline`, { method: 'POST' }, accessToken);
+}
+
+// Per PRICE_NEGOTIATION_BACKEND_SPEC.md — endpoint doesn't exist on the live
+// backend yet, will 404 until it ships. Wired up now so the UI is ready the
+// moment it does.
+export function counterOffer(bookingId: string, price: number, accessToken: string) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/counter-offer`,
+    { method: 'POST', body: JSON.stringify({ price }) },
+    accessToken
+  );
+}
+
+export function acceptCounterOffer(bookingId: string, offerId: string, accessToken: string) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/offers/${offerId}/accept-counter`,
+    { method: 'POST' },
+    accessToken
+  );
 }
 
 export function markBookingEnRoute(bookingId: string, accessToken: string) {

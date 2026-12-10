@@ -13,6 +13,7 @@ import {
   LogOut,
   Briefcase,
   MailWarning,
+  Download,
 } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
 import { EditableAvatar } from '@/components/EditableAvatar';
@@ -42,6 +43,7 @@ export function Account() {
     { icon: CreditCard, label: 'Payment methods', to: '/wallet' },
     { icon: MessageCircle, label: 'Messages', to: '/messages' },
     { icon: Bell, label: 'Notifications', to: '/notifications' },
+    { icon: Download, label: 'Install app', to: '/install-app' },
     { icon: ShieldCheck, label: 'Safety centre', to: '/request/safety' },
     { icon: Headset, label: 'Help & support' },
     { icon: Gift, label: 'Refer a friend' },

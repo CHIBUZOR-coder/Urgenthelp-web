@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, BadgeCheck, IdCard, MapPin, Landmark, Bell, Headset, LogOut } from 'lucide-react';
+import { ChevronRight, BadgeCheck, IdCard, MapPin, Landmark, Bell, Headset, LogOut, Download } from 'lucide-react';
 import { AppShell, HELPER_NAV_ITEMS } from '@/components/shell/AppShell';
 import { EditableAvatar } from '@/components/EditableAvatar';
 import { useHelperJob } from '@/context/HelperJobContext';
@@ -10,6 +10,7 @@ const ROWS: { icon: typeof IdCard; label: string; to?: string }[] = [
   { icon: MapPin, label: 'Area and hours', to: '/helper/area-hours' },
   { icon: Landmark, label: 'Payout account', to: '/helper/payout' },
   { icon: Bell, label: 'Notifications' },
+  { icon: Download, label: 'Install app', to: '/install-app' },
   { icon: Headset, label: 'Help & support' },
 ];
 
