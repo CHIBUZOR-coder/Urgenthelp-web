@@ -1,9 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Info, Sparkles, Star, BadgeCheck, RefreshCw } from 'lucide-react';
+import { Info, Sparkles, Star, BadgeCheck, RefreshCw, Handshake } from 'lucide-react';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
-import { selectHelper as selectHelperApi, ApiError } from '@/lib/api';
+import {
+  selectHelper as selectHelperApi,
+  acceptCounterOffer,
+  getBooking,
+  ApiError,
+  type BookingOfferSummary,
+} from '@/lib/api';
 import type { MatchCandidate } from '@/types';
 
 function StepHeader() {
@@ -27,7 +33,45 @@ function StepHeader() {
 }
 
 export function Offers() {
-  const { candidates, priceRange } = useBookingRequest();
+  const { candidates, priceRange, bookingId } = useBookingRequest();
+  const { accessToken } = useAuth();
+  // Keyed by helper_id — the booking's live offer list is what can move to
+  // 'countered' (see PRICE_NEGOTIATION_BACKEND_SPEC.md); `candidates` itself
+  // is a one-time snapshot from the initial match, so this polls the real
+  // booking to catch a counter arriving while the customer is sitting here.
+  // Doesn't fire anything new today — there's nothing on the backend yet
+  // to ever return 'countered' — but it's the only part of this screen
+  // that will need a push once that ships.
+  const [offersByHelperId, setOffersByHelperId] = useState<Record<string, BookingOfferSummary>>({});
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (!accessToken || !bookingId) return;
+    let cancelled = false;
+
+    async function poll() {
+      if (inFlight.current) return;
+      inFlight.current = true;
+      try {
+        const booking = await getBooking(bookingId!, accessToken!);
+        if (cancelled) return;
+        if (booking.status !== 'matched' && booking.status !== 'requested') return;
+        setOffersByHelperId(Object.fromEntries(booking.offers.map((o) => [o.helper_id, o])));
+      } catch {
+        // Best-effort — the candidate cards still work from the initial
+        // snapshot even if a poll fails.
+      } finally {
+        inFlight.current = false;
+      }
+    }
+
+    void poll();
+    const timer = window.setInterval(poll, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [accessToken, bookingId]);
 
   return (
     <div className="min-h-screen bg-surface">
@@ -45,7 +89,7 @@ export function Offers() {
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 mt-4">
           {candidates.map((offer, i) => (
-            <OfferCard key={offer.helper_id} offer={offer} best={i === 0} />
+            <OfferCard key={offer.helper_id} offer={offer} best={i === 0} liveOffer={offersByHelperId[offer.helper_id]} />
           ))}
         </div>
 
@@ -68,12 +112,33 @@ export function Offers() {
 // construction — no per-offer price comparison to make anymore.
 const PRICE_NOTE = { text: 'Within fair range', className: 'text-brand' };
 
-function OfferCard({ offer, best }: { offer: MatchCandidate; best: boolean }) {
+function OfferCard({
+  offer,
+  best,
+  liveOffer,
+}: {
+  offer: MatchCandidate;
+  best: boolean;
+  liveOffer?: BookingOfferSummary;
+}) {
   const navigate = useNavigate();
   const { bookingId, selectHelper } = useBookingRequest();
   const { accessToken } = useAuth();
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const countered = liveOffer?.status === 'countered' && liveOffer.countered_price != null;
+
+  function afterAssigned(status: string) {
+    selectHelper(offer);
+    if (status === 'matched') {
+      navigate(`/request/waiting-for-helper/${bookingId}`);
+    } else if (['accepted', 'en_route', 'in_progress'].includes(status)) {
+      navigate(`/request/tracking/${bookingId}`);
+    } else {
+      setError('This helper is no longer available. Please choose another.');
+      setChoosing(false);
+    }
+  }
 
   async function choose() {
     if (!accessToken || !bookingId || choosing) return;
@@ -81,32 +146,51 @@ function OfferCard({ offer, best }: { offer: MatchCandidate; best: boolean }) {
     setChoosing(true);
     try {
       const result = await selectHelperApi(bookingId, offer.helper_id, accessToken);
-      selectHelper(offer);
-      if (result.status === 'matched') {
-        navigate(`/request/waiting-for-helper/${bookingId}`);
-      } else if (['accepted', 'en_route', 'in_progress'].includes(result.status)) {
-        navigate(`/request/tracking/${bookingId}`);
-      } else {
-        setError('This helper is no longer available. Please choose another.');
-        setChoosing(false);
-      }
+      afterAssigned(result.status);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not select this helper. Please try again.');
       setChoosing(false);
     }
   }
+
+  async function acceptCounter() {
+    if (!accessToken || !bookingId || !liveOffer || choosing) return;
+    setError(null);
+    setChoosing(true);
+    try {
+      const result = await acceptCounterOffer(bookingId, liveOffer.id, accessToken);
+      afterAssigned(result.status);
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 404
+          ? "Countering isn't available yet — try Choose instead."
+          : err instanceof ApiError
+            ? err.message
+            : 'Could not accept this offer. Please try again.'
+      );
+      setChoosing(false);
+    }
+  }
+
   function view() {
     selectHelper(offer);
     navigate(`/request/helper/${offer.helper_id}`);
   }
 
   return (
-    <div className={`bg-panel rounded-card-lg p-4 ${best ? 'border-2 border-brand' : 'border border-line'}`}>
-      {best && (
-        <span className="inline-flex items-center gap-1 bg-[#EDF2FC] text-brand text-xs font-medium px-2 h-6 rounded-full mb-3">
-          <Sparkles className="w-3.5 h-3.5" />
-          Best match for you
+    <div className={`bg-panel rounded-card-lg p-4 ${countered ? 'border-2 border-ai' : best ? 'border-2 border-brand' : 'border border-line'}`}>
+      {countered ? (
+        <span className="inline-flex items-center gap-1 bg-ai/10 text-ai text-xs font-medium px-2 h-6 rounded-full mb-3">
+          <Handshake className="w-3.5 h-3.5" />
+          Countered your offer
         </span>
+      ) : (
+        best && (
+          <span className="inline-flex items-center gap-1 bg-[#EDF2FC] text-brand text-xs font-medium px-2 h-6 rounded-full mb-3">
+            <Sparkles className="w-3.5 h-3.5" />
+            Best match for you
+          </span>
+        )
       )}
       <div className="flex items-center gap-3">
         <img src={offer.avatar_url} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
@@ -125,25 +209,44 @@ function OfferCard({ offer, best }: { offer: MatchCandidate; best: boolean }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between mt-4">
-        <div>
-          <div className="font-display font-semibold text-xl text-ink">₦{offer.price_quote.toLocaleString()}</div>
-          <div className={`text-xs font-medium ${PRICE_NOTE.className}`}>{PRICE_NOTE.text}</div>
-        </div>
-        {best ? (
+      {countered ? (
+        <div className="mt-4">
+          <div className="font-display font-semibold text-xl text-ink">
+            ₦{liveOffer!.countered_price!.toLocaleString()}
+          </div>
+          <div className="text-xs font-medium text-ink-soft line-through">₦{offer.price_quote.toLocaleString()}</div>
           <button
-            onClick={choose}
+            onClick={acceptCounter}
             disabled={choosing}
-            className="h-11 px-[18px] rounded-full bg-brand text-white text-sm font-bold disabled:opacity-60"
+            className="h-11 px-[18px] rounded-full bg-ai text-white text-sm font-bold disabled:opacity-60 w-full mt-3"
           >
-            {choosing ? 'Choosing…' : 'Choose'}
+            {choosing ? 'Accepting…' : `Accept ₦${liveOffer!.countered_price!.toLocaleString()}`}
           </button>
-        ) : (
-          <button onClick={view} className="h-11 px-[18px] rounded-full bg-panel-2 text-ink text-sm font-bold">
-            View
+          <button onClick={view} disabled={choosing} className="text-ink-soft font-semibold text-sm mt-2 w-full disabled:opacity-60">
+            View profile instead
           </button>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between mt-4">
+          <div>
+            <div className="font-display font-semibold text-xl text-ink">₦{offer.price_quote.toLocaleString()}</div>
+            <div className={`text-xs font-medium ${PRICE_NOTE.className}`}>{PRICE_NOTE.text}</div>
+          </div>
+          {best ? (
+            <button
+              onClick={choose}
+              disabled={choosing}
+              className="h-11 px-[18px] rounded-full bg-brand text-white text-sm font-bold disabled:opacity-60"
+            >
+              {choosing ? 'Choosing…' : 'Choose'}
+            </button>
+          ) : (
+            <button onClick={view} className="h-11 px-[18px] rounded-full bg-panel-2 text-ink text-sm font-bold">
+              View
+            </button>
+          )}
+        </div>
+      )}
       {error && <p aria-live="polite" className="text-red-600 text-xs mt-2">{error}</p>}
     </div>
   );
