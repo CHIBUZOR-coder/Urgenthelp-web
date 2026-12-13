@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { MatchCandidate } from '@/types';
-import type { PriceRange } from '@/lib/api';
+import type { CreateBookingRequest, PriceRange } from '@/lib/api';
 import { DEFAULT_CATEGORY, getServiceCategory } from '@/data/serviceCategories';
 
 export type PaymentMethod = 'card' | 'wallet' | 'cash';
@@ -36,13 +36,18 @@ interface BookingRequestState {
   bookingId: string | null;
   priceRange: PriceRange | null;
   // The customer's own chosen price within [priceRange.minimum, .maximum] —
-  // defaults to .recommended once priceRange arrives. There's no backend
-  // field to persist this (CreateBookingRequest has no price input, and
-  // nothing lets a booking's price be edited after creation), so this is
-  // client-side only: it drives what's *shown* through the rest of the flow
-  // (candidate cards, review, confirmation) rather than anything sent to the
-  // server. Flagged as a backend gap — see progress.md.
+  // defaults to .recommended once priceRange arrives. CreateBookingRequest
+  // now accepts this as customer_offer_price (live 2026-12-13), but there's
+  // still no endpoint to edit an existing booking's price — so applying an
+  // adjustment means creating the booking again with this value set (see
+  // FairPrice.tsx), using lastBookingRequest below to replay the exact same
+  // real payload rather than reconstructing/guessing it.
   offeredPrice: number | null;
+  // The exact payload used for the most recent createBooking() call (minus
+  // customer_offer_price) — kept so FairPrice.tsx can recreate the booking
+  // with an adjusted price using the real original request, never a
+  // client-side reconstruction of it.
+  lastBookingRequest: CreateBookingRequest | null;
   candidates: MatchCandidate[];
 }
 
@@ -56,7 +61,7 @@ interface BookingRequestContextValue extends BookingRequestState {
   ) => void;
   selectHelper: (helper: MatchCandidate) => void;
   setPaymentMethod: (method: PaymentMethod) => void;
-  setBooking: (bookingId: string, priceRange: PriceRange) => void;
+  setBooking: (bookingId: string, priceRange: PriceRange, request: CreateBookingRequest) => void;
   setBookingId: (bookingId: string) => void;
   setOfferedPrice: (price: number) => void;
   setCandidates: (candidates: MatchCandidate[]) => void;
@@ -86,6 +91,7 @@ function initialStateFor(category: string): BookingRequestState {
     bookingId: null,
     priceRange: null,
     offeredPrice: null,
+    lastBookingRequest: null,
     candidates: [],
   };
 }
@@ -109,7 +115,8 @@ export function BookingRequestProvider({ children }: { children: ReactNode }) {
     setSchedule: (fields) => setState((s) => ({ ...s, ...fields })),
     selectHelper: (selectedHelper) => setState((s) => ({ ...s, selectedHelper })),
     setPaymentMethod: (paymentMethod) => setState((s) => ({ ...s, paymentMethod })),
-    setBooking: (bookingId, priceRange) => setState((s) => ({ ...s, bookingId, priceRange, offeredPrice: priceRange.recommended })),
+    setBooking: (bookingId, priceRange, request) =>
+      setState((s) => ({ ...s, bookingId, priceRange, offeredPrice: priceRange.recommended, lastBookingRequest: request })),
     setBookingId: (bookingId) => setState((s) => ({ ...s, bookingId })),
     setOfferedPrice: (offeredPrice) => setState((s) => ({ ...s, offeredPrice })),
     setCandidates: (candidates) => setState((s) => ({ ...s, candidates })),

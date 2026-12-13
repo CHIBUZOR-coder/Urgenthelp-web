@@ -111,6 +111,7 @@ export function HelperNavigate() {
           <BookingMap
             destination={{ latitude: booking.latitude, longitude: booking.longitude, label: booking.address }}
             you={myPosition}
+            accessToken={accessToken}
             heightClassName="h-full"
           />
         ) : (

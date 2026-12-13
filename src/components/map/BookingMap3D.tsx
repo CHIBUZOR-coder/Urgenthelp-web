@@ -1,0 +1,187 @@
+import { useEffect, useRef, useState } from 'react';
+import { MapLibreMap, Marker, NavigationControl, LngLatBounds, type GeoJSONSource } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { Navigation } from 'lucide-react';
+import { getRoute, type RouteResponse } from '@/lib/api';
+import type { MapPoint } from './BookingMapLeaflet';
+
+const MAPTILER_KEY = import.meta.env.VITE_MAPTILER_API_KEY;
+
+function pinEl(color: string) {
+  const el = document.createElement('div');
+  el.style.width = '24px';
+  el.style.height = '34px';
+  el.style.filter = 'drop-shadow(0 2px 3px rgba(0,0,0,0.35))';
+  el.innerHTML = `<svg width="24" height="34" viewBox="0 0 24 34" xmlns="http://www.w3.org/2000/svg">
+    <path d="M12 0C5.37 0 0 5.37 0 12c0 9 12 22 12 22s12-13 12-22C24 5.37 18.63 0 12 0z" fill="${color}"/>
+    <circle cx="12" cy="12" r="4.5" fill="white"/>
+  </svg>`;
+  return el;
+}
+
+function formatEta(seconds: number) {
+  const mins = Math.round(seconds / 60);
+  if (mins < 1) return 'under a minute away';
+  if (mins < 60) return `${mins} min away`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h}h ${m}m away`;
+}
+
+interface BookingMap3DProps {
+  destination: MapPoint;
+  you?: { latitude: number; longitude: number } | null;
+  accessToken?: string | null;
+  heightClassName?: string;
+}
+
+// Real 3D map (tilt, rotation, extruded buildings) via MapLibre GL + MapTiler
+// vector tiles — only rendered when VITE_MAPTILER_API_KEY is set; BookingMap
+// (the dispatcher) falls back to the flat Leaflet/OSM version otherwise, so
+// nothing breaks for anyone running without that key configured yet.
+export function BookingMap3D({ destination, you, accessToken, heightClassName = 'h-[280px] md:h-[320px]' }: BookingMap3DProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const destMarkerRef = useRef<Marker | null>(null);
+  const youMarkerRef = useRef<Marker | null>(null);
+  const [ready, setReady] = useState(false);
+  const [route, setRoute] = useState<RouteResponse | null>(null);
+
+  // Init once.
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+    const map = new MapLibreMap({
+      container: containerRef.current,
+      style: `https://api.maptiler.com/maps/streets-v2/style.json?key=${MAPTILER_KEY}`,
+      center: [destination.longitude, destination.latitude],
+      zoom: 15,
+      pitch: 45,
+      bearing: -10,
+      attributionControl: { compact: true },
+    });
+    map.addControl(new NavigationControl({ visualizePitch: true }), 'top-left');
+    map.on('load', () => {
+      // MapTiler's own styles ship an OpenMapTiles vector source that
+      // already includes building footprints with height data — add a 3D
+      // extrusion layer on top rather than needing a separate buildings
+      // source. Defensive: only add it if that source is actually present,
+      // since MapTiler could change the underlying style without notice.
+      const style = map.getStyle();
+      if (style.sources && 'openmaptiles' in style.sources) {
+        map.addLayer({
+          id: 'building-3d',
+          source: 'openmaptiles',
+          'source-layer': 'building',
+          type: 'fill-extrusion',
+          minzoom: 14,
+          paint: {
+            'fill-extrusion-color': '#D9E2F5',
+            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
+            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+            'fill-extrusion-opacity': 0.75,
+          },
+        });
+      }
+      setReady(true);
+    });
+    mapRef.current = map;
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
+    // Intentionally mount-only — markers/camera are updated imperatively in
+    // the effects below rather than re-creating the whole map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Destination marker — always present.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    if (!destMarkerRef.current) {
+      destMarkerRef.current = new Marker({ element: pinEl('#1E4BB8'), anchor: 'bottom' })
+        .setLngLat([destination.longitude, destination.latitude])
+        .addTo(map);
+    } else {
+      destMarkerRef.current.setLngLat([destination.longitude, destination.latitude]);
+    }
+  }, [ready, destination.latitude, destination.longitude]);
+
+  // "You" marker + fetching a real route once both points exist.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+
+    if (!you) {
+      youMarkerRef.current?.remove();
+      youMarkerRef.current = null;
+      setRoute(null);
+      return;
+    }
+
+    if (!youMarkerRef.current) {
+      youMarkerRef.current = new Marker({ element: pinEl('#16A34A'), anchor: 'bottom' })
+        .setLngLat([you.longitude, you.latitude])
+        .addTo(map);
+    } else {
+      youMarkerRef.current.setLngLat([you.longitude, you.latitude]);
+    }
+
+    const bounds = new LngLatBounds(
+      [you.longitude, you.latitude],
+      [destination.longitude, destination.latitude]
+    );
+    map.fitBounds(bounds, { padding: 64, pitch: 45, duration: 900, maxZoom: 16 });
+
+    if (!accessToken) return;
+    let cancelled = false;
+    getRoute(you, destination, accessToken)
+      .then((r) => {
+        if (!cancelled) setRoute(r);
+      })
+      .catch(() => {
+        // No route line, no ETA chip — the two pins and the fitted camera
+        // still show the relationship between them.
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, accessToken, you?.latitude, you?.longitude, destination.latitude, destination.longitude]);
+
+  // Route line as a GeoJSON source/layer, animated in once it arrives.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const data: GeoJSON.Feature<GeoJSON.LineString> = {
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: route?.geometry ?? [] },
+    };
+    const existing = map.getSource('route') as GeoJSONSource | undefined;
+    if (existing) {
+      existing.setData(data);
+    } else if (route) {
+      map.addSource('route', { type: 'geojson', data });
+      map.addLayer({
+        id: 'route-line',
+        type: 'line',
+        source: 'route',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#1E4BB8', 'line-width': 4, 'line-opacity': 0.85 },
+      });
+    }
+  }, [ready, route]);
+
+  return (
+    <div className={`relative w-full overflow-hidden ${heightClassName}`}>
+      <div ref={containerRef} className="w-full h-full" />
+      {route && (
+        <div className="absolute left-1/2 -translate-x-1/2 bottom-3 z-[1000] bg-white rounded-pill shadow-card px-3.5 h-9 flex items-center gap-1.5 text-sm font-semibold text-ink">
+          <Navigation className="w-3.5 h-3.5 text-brand shrink-0" />
+          {(route.distance_meters / 1000).toFixed(1)} km · {formatEta(route.duration_seconds)}
+        </div>
+      )}
+    </div>
+  );
+}

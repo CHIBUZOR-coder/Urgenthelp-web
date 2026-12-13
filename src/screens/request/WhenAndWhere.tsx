@@ -146,28 +146,26 @@ export function WhenAndWhere() {
       const apiCategory = categories.find((c) => c.slug === config.slug);
       if (!apiCategory) throw new Error(`The ${config.headerTitle} service is not available right now.`);
 
-      const booking = await createBooking(
-        {
-          category_id: apiCategory.id,
-          // Matching runs on latitude/longitude, not this text (confirmed
-          // live) — so a resolution failure shouldn't block requesting help,
-          // just be honest that the label is unconfirmed rather than passing
-          // off a guess as a real address.
-          address: location.address ?? 'Current location (exact address unavailable)',
-          latitude: location.latitude,
-          longitude: location.longitude,
-          urgency: when === 'asap' ? 'urgent' : 'standard',
-          duration_hours: issue?.durationHours ?? 2,
-          matching_mode: 'manual',
-          notes: buildNotes(config, { issueId, bedrooms, bathrooms, extras, when, selectedDate, selectedTime }),
-          scheduled_at:
-            when === 'schedule' && selectedDateValue && selectedTimeValue
-              ? toScheduledAt(selectedDateValue, selectedTimeValue)
-              : null,
-        },
-        accessToken
-      );
-      setBooking(booking.id, booking.price_range);
+      const request = {
+        category_id: apiCategory.id,
+        // Matching runs on latitude/longitude, not this text (confirmed
+        // live) — so a resolution failure shouldn't block requesting help,
+        // just be honest that the label is unconfirmed rather than passing
+        // off a guess as a real address.
+        address: location.address ?? 'Current location (exact address unavailable)',
+        latitude: location.latitude,
+        longitude: location.longitude,
+        urgency: when === 'asap' ? ('urgent' as const) : ('standard' as const),
+        duration_hours: issue?.durationHours ?? 2,
+        matching_mode: 'manual' as const,
+        notes: buildNotes(config, { issueId, bedrooms, bathrooms, extras, when, selectedDate, selectedTime }),
+        scheduled_at:
+          when === 'schedule' && selectedDateValue && selectedTimeValue
+            ? toScheduledAt(selectedDateValue, selectedTimeValue)
+            : null,
+      };
+      const booking = await createBooking(request, accessToken);
+      setBooking(booking.id, booking.price_range, request);
       navigate('/request/fair-price');
     } catch (err) {
       if (err instanceof ApiError || err instanceof Error) setError(err.message);

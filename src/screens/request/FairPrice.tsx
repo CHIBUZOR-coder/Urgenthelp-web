@@ -1,7 +1,11 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SprayCan, ListChecks, Clock, MapPin, Info, Minus, Plus } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
+import { useAuth } from '@/context/AuthContext';
+import { createBooking, cancelBooking, ApiError } from '@/lib/api';
 
 function StepHeader() {
   const navigate = useNavigate();
@@ -38,7 +42,10 @@ const STEPS = [
 
 export function FairPrice() {
   const navigate = useNavigate();
-  const { priceRange, offeredPrice, setOfferedPrice } = useBookingRequest();
+  const { bookingId, priceRange, offeredPrice, setOfferedPrice, lastBookingRequest, setBooking } = useBookingRequest();
+  const { accessToken } = useAuth();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const minimum = priceRange?.minimum ?? 18000;
   const recommended = priceRange?.recommended ?? 21000;
   const maximum = priceRange?.maximum ?? 24000;
@@ -48,6 +55,33 @@ export function FairPrice() {
 
   function adjust(delta: number) {
     setOfferedPrice(Math.min(maximum, Math.max(minimum, selected + delta)));
+  }
+
+  async function findHelpers() {
+    if (submitting) return;
+    // Unchanged from the recommended price — the booking already created in
+    // WhenAndWhere.tsx is exactly right, no need to touch it again.
+    if (selected === recommended || !accessToken || !bookingId || !lastBookingRequest) {
+      navigate('/request/finding-helpers');
+      return;
+    }
+    // There's no endpoint to edit a booking's price after creation, so
+    // applying the adjustment means creating it again — replaying the exact
+    // same real request from WhenAndWhere.tsx with customer_offer_price
+    // added, never a reconstructed/guessed payload.
+    setSubmitting(true);
+    setError(null);
+    try {
+      const replaced = await createBooking({ ...lastBookingRequest, customer_offer_price: selected }, accessToken);
+      await cancelBooking(bookingId, null, accessToken).catch(() => {});
+      setBooking(replaced.id, replaced.price_range, lastBookingRequest);
+      setOfferedPrice(selected);
+      navigate('/request/finding-helpers');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not apply your offer. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -143,9 +177,17 @@ export function FairPrice() {
           Based on 1,240 similar jobs in Lagos this year.
         </div>
 
+        {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
+
         <div className="mt-auto pb-8 pt-8 flex flex-col items-center gap-2">
-          <button onClick={() => navigate('/request/finding-helpers')} className="btn btn-primary w-full">
-            Find helpers
+          <button onClick={findHelpers} disabled={submitting} className="btn btn-primary w-full disabled:opacity-60">
+            {submitting ? (
+              <>
+                <Spinner className="w-4 h-4" /> Applying your offer…
+              </>
+            ) : (
+              'Find helpers'
+            )}
           </button>
           <span className="text-xs text-ink-soft">Free to ask. You only pay when you choose someone.</span>
         </div>

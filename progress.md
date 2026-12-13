@@ -464,3 +464,54 @@ onboarding never requires email verification today, a product decision not a bug
 **Known limitation, not a bug:** the booking map's second pin ("you are here") is a one-time
 GPS read taken when the screen loads, not a continuous track — it will not move again even if
 the device physically does, until `LIVE_LOCATION_BACKEND_SPEC.md` is implemented.
+
+## 8. Session 4 continued (2026-12-14) — backend shipped 6 new endpoints
+
+Re-audited the live backend: 72 endpoints now, up from 66. Six new ones, re-verified live with
+real test accounts rather than taken on faith:
+
+- `POST /bookings/{id}/counter-offer`, `POST /bookings/{id}/offers/{offer_id}/accept`,
+  `POST /bookings/{id}/offers/{offer_id}/decline` — price negotiation is real now. Took a test
+  booking through customer-offers-price → helper-counters → customer-accepts, end to end, and
+  `agreed_price` came back as the *negotiated* number (9200), not `recommended_price` (8000) or
+  the customer's own original offer (8000). Field names differ from the spec's placeholders —
+  `proposed_price` (not `price`/`countered_price`), and the accept/decline paths are
+  `/offers/{offer_id}/accept` / `/decline` (not `/accept-counter`). Also confirmed live:
+  counter-offer requires the same verified payout account as `/accept` does, undocumented in
+  the endpoint's own description.
+  - **Architectural wrinkle, resolved without any client-side estimation**: `CreateBookingRequest`
+    gained `customer_offer_price`, but there's still no endpoint to edit a booking's price after
+    creation — and the price range (`min/recommended/max`) is only known once a booking is
+    created. Rather than guess/replicate the server's pricing formula client-side (explicitly
+    asked not to), `FairPrice.tsx` now re-creates the booking (cancelling the first one) with
+    `customer_offer_price` set only if the customer actually moved the slider — using
+    `BookingRequestContext.lastBookingRequest` to replay the exact original payload, never a
+    reconstructed one. No-op (no extra API calls) if the price was left at the recommended value.
+  - `HelperJobRequest.tsx` (Accept/Counter/Decline) and `Offers.tsx` (countered-offer review,
+    now with a real Decline button alongside Accept) were already built UI-ready from the spec
+    and needed only field-name/path corrections, not new UI work.
+- `GET /geo/route` — real road-routing + ETA between two coordinates, auth required, degrades
+  to a straight-line Haversine fallback when OSRM is unavailable (confirmed live: it currently
+  always falls back, `is_fallback: true` — OSRM isn't deployed yet). Wired into `BookingMap`
+  (both the Leaflet and 3D variants) for a real route line + a distance/ETA chip; will start
+  tracing actual roads automatically once OSRM comes online, no frontend change needed.
+- `POST /tracking/ws-ticket` — a second, dedicated WebSocket ticket type for live tracking.
+  Re-tested live the same way as the messaging one: **still blocked**, identical `403
+  Forbidden` on every candidate path. The infra-level block wasn't fixed, only new REST
+  endpoints were added — so `LIVE_LOCATION_BACKEND_SPEC.md` (a REST push/poll alternative)
+  remains the real path to a live-moving map pin, not this ticket.
+- `POST /helpers/become` — activates helper capability on an existing (customer) account.
+  Confirmed live it does **not** change the account's `role` field (stays `"customer"`) — this
+  is a dual-capability account, not a role conversion, consistent with `HelperProfilePage.tsx`'s
+  pre-existing "Switch to customer app" button text. Wired into `Account.tsx`'s "Become a
+  helper" button: calls this directly and skips straight to `/helper/services` (the first real
+  profile-setup step), instead of the old behavior of dumping an already-authenticated user
+  into the separate phone/name/OTP signup wizard meant for brand-new users.
+
+**Map upgrade**: added a real 3D/tilted map (`src/components/map/BookingMap3D.tsx`, MapLibre GL
++ MapTiler vector tiles, extruded buildings, animated camera fitting) as an opt-in upgrade over
+the existing flat Leaflet/OpenStreetMap map (`BookingMapLeaflet.tsx`, kept as-is). `BookingMap.tsx`
+is now a thin dispatcher: renders the 3D version if `VITE_MAPTILER_API_KEY` is set (free tier,
+no credit card, same "code now, key later" pattern as LocationIQ), otherwise falls back to the
+flat version with identical props either way — nothing breaks for anyone running without that
+key configured.

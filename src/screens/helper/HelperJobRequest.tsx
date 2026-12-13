@@ -157,18 +157,17 @@ export function HelperJobRequest() {
     }
     setActing(true);
     setCounterError(null);
+    setPayoutRequired(false);
     try {
       await counterOffer(bookingId, price, accessToken);
       setCountering(false);
       setCounterSent(true);
     } catch (err) {
-      setCounterError(
-        err instanceof ApiError && err.status === 404
-          ? "Countering isn't available yet — try Accept or Decline instead."
-          : err instanceof ApiError
-            ? err.message
-            : 'Could not send your counter offer. Please try again.'
-      );
+      // Confirmed live: counter-offer requires the same verified payout
+      // account as accept does — not obvious from the endpoint's own
+      // description, only from actually calling it.
+      setCounterError(err instanceof ApiError ? err.message : 'Could not send your counter offer. Please try again.');
+      setPayoutRequired(err instanceof ApiError && err.code === 'HELPER_PAYOUT_ACCOUNT_REQUIRED');
     } finally {
       setActing(false);
     }
@@ -297,7 +296,22 @@ export function HelperJobRequest() {
                 />
               </div>
             </label>
-            {counterError && <p aria-live="polite" className="text-red-600 text-sm">{counterError}</p>}
+            {counterError && (
+              <div>
+                <p aria-live="polite" className="text-red-600 text-sm">{counterError}</p>
+                {payoutRequired && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (bookingId) navigate(`/helper/payout?bookingId=${encodeURIComponent(bookingId)}`);
+                    }}
+                    className="btn btn-ghost w-full mt-2"
+                  >
+                    Add and verify payout account
+                  </button>
+                )}
+              </div>
+            )}
             <button onClick={submitCounter} disabled={acting} className="btn btn-primary w-full disabled:opacity-60">
               {acting ? (
                 <>

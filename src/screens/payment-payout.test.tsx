@@ -71,6 +71,7 @@ const booking = {
   min_price: null,
   recommended_price: null,
   max_price: null,
+  customer_offer_price: null,
   agreed_price: null,
   cancellation_reason: null,
   cancelled_by: null,

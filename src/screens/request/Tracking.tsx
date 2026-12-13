@@ -136,7 +136,12 @@ export function Tracking() {
     <FlowScreenShell>
       <div className="relative h-[280px] md:h-[320px] bg-panel-2 overflow-hidden shrink-0">
         {destination ? (
-          <BookingMap destination={{ ...destination, label: 'Job address' }} you={myPosition} heightClassName="h-full" />
+          <BookingMap
+            destination={{ ...destination, label: 'Job address' }}
+            you={myPosition}
+            accessToken={accessToken}
+            heightClassName="h-full"
+          />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center">
             <Spinner className="w-5 h-5 text-ink-faint" />

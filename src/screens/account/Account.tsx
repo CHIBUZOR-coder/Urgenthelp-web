@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronRight,
@@ -17,14 +18,17 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/shell/AppShell';
 import { EditableAvatar } from '@/components/EditableAvatar';
+import { Spinner } from '@/components/Spinner';
 import { useAuthSetup } from '@/context/AuthSetupContext';
 import { useAuth } from '@/context/AuthContext';
+import { becomeHelper, ApiError } from '@/lib/api';
 
 export function Account() {
   const navigate = useNavigate();
   const { firstName, lastName, phone } = useAuthSetup();
   const {
     clearTokens,
+    accessToken,
     fullName: authFullName,
     phone: profilePhone,
     lastKnownPhone,
@@ -36,6 +40,28 @@ export function Account() {
   } = useAuth();
   const displayName = [firstName, lastName].filter(Boolean).join(' ') || authFullName || 'Your account';
   const displayPhone = profilePhone || phone || lastKnownPhone || '';
+  const [becomingHelper, setBecomingHelper] = useState(false);
+  const [becomeError, setBecomeError] = useState<string | null>(null);
+
+  // Live as of 2026-12-13: activates helper capability on this same account
+  // (confirmed it does NOT change the account's customer role — this is a
+  // dual-capability account, not a conversion) — so this skips straight to
+  // the real profile-setup screens instead of the separate phone/name/OTP
+  // signup wizard, which would be pointless on an already-authenticated
+  // account.
+  async function becomeHelperNow() {
+    if (!accessToken || becomingHelper) return;
+    setBecomingHelper(true);
+    setBecomeError(null);
+    try {
+      await becomeHelper(accessToken);
+      navigate('/helper/services');
+    } catch (err) {
+      setBecomeError(err instanceof ApiError ? err.message : 'Could not set up your helper account. Please try again.');
+    } finally {
+      setBecomingHelper(false);
+    }
+  }
 
   const ROWS: { icon: typeof IdCard; label: string; to?: string }[] = [
     { icon: IdCard, label: 'Personal info', to: '/personal-info' },
@@ -105,13 +131,23 @@ export function Account() {
           ))}
         </div>
 
+        {becomeError && <p aria-live="polite" className="text-red-600 text-sm mt-4">{becomeError}</p>}
         <button
           type="button"
-          onClick={() => navigate('/helper/splash')}
-          className="flex items-center justify-center gap-2 w-full h-14 rounded-pill border border-line text-brand font-bold text-base mt-6"
+          onClick={becomeHelperNow}
+          disabled={becomingHelper}
+          className="flex items-center justify-center gap-2 w-full h-14 rounded-pill border border-line text-brand font-bold text-base mt-6 disabled:opacity-60"
         >
-          <Briefcase className="w-[18px] h-[18px]" />
-          Become a helper
+          {becomingHelper ? (
+            <>
+              <Spinner className="w-[18px] h-[18px]" /> Setting up…
+            </>
+          ) : (
+            <>
+              <Briefcase className="w-[18px] h-[18px]" />
+              Become a helper
+            </>
+          )}
         </button>
 
         <button

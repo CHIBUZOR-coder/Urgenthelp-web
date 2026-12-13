@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import {
   selectHelper as selectHelperApi,
   acceptCounterOffer,
+  declineCounterOffer,
   getBooking,
   ApiError,
   type BookingOfferSummary,
@@ -36,12 +37,9 @@ export function Offers() {
   const { candidates, priceRange, bookingId } = useBookingRequest();
   const { accessToken } = useAuth();
   // Keyed by helper_id — the booking's live offer list is what can move to
-  // 'countered' (see PRICE_NEGOTIATION_BACKEND_SPEC.md); `candidates` itself
+  // 'countered' (live on the backend as of 2026-12-13); `candidates` itself
   // is a one-time snapshot from the initial match, so this polls the real
   // booking to catch a counter arriving while the customer is sitting here.
-  // Doesn't fire anything new today — there's nothing on the backend yet
-  // to ever return 'countered' — but it's the only part of this screen
-  // that will need a push once that ships.
   const [offersByHelperId, setOffersByHelperId] = useState<Record<string, BookingOfferSummary>>({});
   const inFlight = useRef(false);
 
@@ -126,7 +124,7 @@ function OfferCard({
   const { accessToken } = useAuth();
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const countered = liveOffer?.status === 'countered' && liveOffer.countered_price != null;
+  const countered = liveOffer?.status === 'countered' && liveOffer.proposed_price != null;
 
   function afterAssigned(status: string) {
     selectHelper(offer);
@@ -161,13 +159,24 @@ function OfferCard({
       const result = await acceptCounterOffer(bookingId, liveOffer.id, accessToken);
       afterAssigned(result.status);
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 404
-          ? "Countering isn't available yet — try Choose instead."
-          : err instanceof ApiError
-            ? err.message
-            : 'Could not accept this offer. Please try again.'
-      );
+      setError(err instanceof ApiError ? err.message : 'Could not accept this offer. Please try again.');
+      setChoosing(false);
+    }
+  }
+
+  async function declineCounter() {
+    if (!accessToken || !bookingId || !liveOffer || choosing) return;
+    setError(null);
+    setChoosing(true);
+    try {
+      await declineCounterOffer(bookingId, liveOffer.id, accessToken);
+      // Booking reverts to 'requested' if no other offers remain (per the
+      // endpoint's own description) — either way there's nothing left to
+      // show on *this* card, so just drop back into the normal flow;
+      // Offers.tsx's own poll picks up whatever the booking's real state is.
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not decline this offer. Please try again.');
+    } finally {
       setChoosing(false);
     }
   }
@@ -212,7 +221,7 @@ function OfferCard({
       {countered ? (
         <div className="mt-4">
           <div className="font-display font-semibold text-xl text-ink">
-            ₦{liveOffer!.countered_price!.toLocaleString()}
+            ₦{liveOffer!.proposed_price!.toLocaleString()}
           </div>
           <div className="text-xs font-medium text-ink-soft line-through">₦{offer.price_quote.toLocaleString()}</div>
           <button
@@ -220,10 +229,14 @@ function OfferCard({
             disabled={choosing}
             className="h-11 px-[18px] rounded-full bg-ai text-white text-sm font-bold disabled:opacity-60 w-full mt-3"
           >
-            {choosing ? 'Accepting…' : `Accept ₦${liveOffer!.countered_price!.toLocaleString()}`}
+            {choosing ? 'Accepting…' : `Accept ₦${liveOffer!.proposed_price!.toLocaleString()}`}
           </button>
-          <button onClick={view} disabled={choosing} className="text-ink-soft font-semibold text-sm mt-2 w-full disabled:opacity-60">
-            View profile instead
+          <button
+            onClick={declineCounter}
+            disabled={choosing}
+            className="text-danger font-semibold text-sm mt-2 w-full disabled:opacity-60"
+          >
+            Decline
           </button>
         </div>
       ) : (

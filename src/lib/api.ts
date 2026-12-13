@@ -493,6 +493,14 @@ export function getHelperMe(accessToken: string) {
   return request<HelperProfile>('/api/v1/helpers/me', {}, accessToken).then(normalizeHelperProfile);
 }
 
+// Activates helper capability on the caller's existing (customer) account —
+// live as of 2026-12-13, confirmed against its OpenAPI schema and tested
+// live. Returns a fresh (mostly empty) HelperProfile the same account can
+// then fill in via updateHelperMe, same as a brand-new helper signup would.
+export function becomeHelper(accessToken: string) {
+  return request<HelperProfile>('/api/v1/helpers/become', { method: 'POST' }, accessToken).then(normalizeHelperProfile);
+}
+
 export function updateHelperMe(payload: UpdateHelperProfilePayload, accessToken: string) {
   return request<HelperProfile>(
     '/api/v1/helpers/me',
@@ -647,12 +655,9 @@ export type BookingStatus =
   | 'cancelled'
   | 'disputed';
 
-// 'countered' + countered_price below are per PRICE_NEGOTIATION_BACKEND_SPEC.md
-// — not live on the backend yet. Kept optional/response-side-only (same
-// pattern as BookingResponse.scheduled_at) so reading them is a no-op until
-// the backend ships support; counterOffer()/acceptCounterOffer() below will
-// 404 until then.
-export type BookingOfferStatus = 'pending' | 'accepted' | 'declined' | 'superseded' | 'expired' | 'countered';
+// Live on the backend as of 2026-12-13 — confirmed against its OpenAPI
+// schema and tested live (see counterOffer() above).
+export type BookingOfferStatus = 'pending' | 'countered' | 'accepted' | 'declined' | 'superseded' | 'expired';
 
 export interface BookingOfferSummary {
   id: string;
@@ -660,8 +665,8 @@ export interface BookingOfferSummary {
   match_score: number;
   rank: number;
   status: BookingOfferStatus;
+  proposed_price: number | null;
   responded_at: string | null;
-  countered_price?: number | null;
 }
 
 export interface BookingResponse {
@@ -687,6 +692,7 @@ export interface BookingResponse {
   min_price: number | null;
   recommended_price: number | null;
   max_price: number | null;
+  customer_offer_price: number | null;
   agreed_price: number | null;
   cancellation_reason: string | null;
   cancelled_by: string | null;
@@ -741,20 +747,33 @@ export function declineBooking(bookingId: string, accessToken: string) {
   return request<BookingResponse>(`/api/v1/bookings/${bookingId}/decline`, { method: 'POST' }, accessToken);
 }
 
-// Per PRICE_NEGOTIATION_BACKEND_SPEC.md — endpoint doesn't exist on the live
-// backend yet, will 404 until it ships. Wired up now so the UI is ready the
-// moment it does.
-export function counterOffer(bookingId: string, price: number, accessToken: string) {
+// Live on the backend as of 2026-12-13 (confirmed against its OpenAPI schema
+// and tested end-to-end with a real helper/customer pair — a counter price
+// does become the booking's real agreed_price once accepted). A counter is
+// capped at ±30% of the recommended price, enforced server-side.
+export function counterOffer(bookingId: string, proposedPrice: number, accessToken: string) {
   return request<BookingResponse>(
     `/api/v1/bookings/${bookingId}/counter-offer`,
-    { method: 'POST', body: JSON.stringify({ price }) },
+    { method: 'POST', body: JSON.stringify({ proposed_price: proposedPrice } satisfies CounterOfferRequest) },
     accessToken
   );
 }
 
+export interface CounterOfferRequest {
+  proposed_price: number;
+}
+
 export function acceptCounterOffer(bookingId: string, offerId: string, accessToken: string) {
   return request<BookingResponse>(
-    `/api/v1/bookings/${bookingId}/offers/${offerId}/accept-counter`,
+    `/api/v1/bookings/${bookingId}/offers/${offerId}/accept`,
+    { method: 'POST' },
+    accessToken
+  );
+}
+
+export function declineCounterOffer(bookingId: string, offerId: string, accessToken: string) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/offers/${offerId}/decline`,
     { method: 'POST' },
     accessToken
   );
@@ -795,6 +814,13 @@ export interface CreateBookingRequest {
   // for "as soon as possible". See src/lib/booking.ts toScheduledAt(). Live
   // on the backend as of 2026-11-26 (confirmed against its OpenAPI schema).
   scheduled_at?: string | null;
+  // The customer's own proposed price — must fall within the price_range
+  // this same category/duration/urgency combination would otherwise return,
+  // or the backend rejects it. Live as of 2026-12-13. Since there's no
+  // endpoint to edit a booking's price after creation, adjusting this means
+  // creating the booking again with this field set (see FairPrice.tsx) —
+  // never a client-side guess at what the range should be.
+  customer_offer_price?: number | null;
 }
 
 export interface CreateBookingResponse extends BookingResponse {
@@ -899,6 +925,33 @@ export function reverseGeocode(latitude: number, longitude: number, accessToken:
     {},
     accessToken
   );
+}
+
+export interface RouteResponse {
+  distance_meters: number;
+  duration_seconds: number;
+  // [longitude, latitude] pairs, in travel order.
+  geometry: [number, number][];
+  // True when OSRM (real road routing) was unavailable and this is a
+  // straight-line Haversine estimate instead — confirmed live as of
+  // 2026-12-13 that OSRM isn't up yet, so this is currently always true.
+  // Render identically either way; it'll start tracing real roads with no
+  // frontend change once OSRM comes online.
+  is_fallback?: boolean;
+}
+
+export function getRoute(
+  origin: { latitude: number; longitude: number },
+  destination: { latitude: number; longitude: number },
+  accessToken: string
+) {
+  const q = new URLSearchParams({
+    origin_lat: String(origin.latitude),
+    origin_lng: String(origin.longitude),
+    dest_lat: String(destination.latitude),
+    dest_lng: String(destination.longitude),
+  });
+  return request<RouteResponse>(`/api/v1/geo/route?${q.toString()}`, {}, accessToken);
 }
 
 export interface NearbyHelperResponse {
