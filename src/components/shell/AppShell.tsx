@@ -35,7 +35,7 @@ export const HELPER_NAV_ITEMS: NavItem[] = [
 // amber already means "warning" elsewhere in this app (e.g. the unverified-
 // email banner in Account.tsx), so reusing it here would quietly brand the
 // Helper role as something to be cautious about.
-function RoleTag({ className = '' }: { className?: string }) {
+export function RoleTag({ className = '' }: { className?: string }) {
   const { role } = useAuth();
   // Null on customer screens (HelperJobProvider only wraps /helper/*) — safe
   // to call here since useHelperJobOptional never throws, unlike useHelperJob.
@@ -64,7 +64,22 @@ function RoleTag({ className = '' }: { className?: string }) {
   );
 }
 
-export function AppShell({ children, items = CUSTOMER_NAV_ITEMS }: { children: ReactNode; items?: NavItem[] }) {
+interface AppShellProps {
+  children: ReactNode;
+  items?: NavItem[];
+  // 'top' (default): AppShell reserves its own row for the mobile badge —
+  // guaranteed not to collide with anything, since it doesn't assume any
+  // particular layout from the screen underneath. Screens that have a real
+  // greeting/address block of their own (Home.tsx, HelperHome.tsx) can pass
+  // 'none' and place <RoleTag> inline themselves instead, which reads
+  // better *there* — but that only works on a screen shaped to have
+  // somewhere sensible to put it, which most screens aren't (Bookings,
+  // Account, Jobs, etc. are just a plain page title), so 'top' stays the
+  // default every other screen gets automatically.
+  roleTagPlacement?: 'top' | 'none';
+}
+
+export function AppShell({ children, items = CUSTOMER_NAV_ITEMS, roleTagPlacement = 'top' }: AppShellProps) {
   const SIDEBAR_ITEMS = items;
   return (
     <div className="min-h-screen md:grid md:grid-cols-[230px_1fr]">
@@ -92,15 +107,11 @@ export function AppShell({ children, items = CUSTOMER_NAV_ITEMS }: { children: R
       </aside>
 
       <main className="md:col-start-2 pb-28 md:pb-0">
-        {/* Its own reserved row, not a fixed overlay — a floating badge
-            pinned to the viewport corner had no way to know where each
-            screen's own header controls (e.g. HelperHome's message button)
-            would land, so they'd crowd into each other. This pushes content
-            down instead of sitting on top of it, guaranteeing no overlap on
-            any screen. */}
-        <div className="md:hidden flex justify-end px-4 pt-3">
-          <RoleTag />
-        </div>
+        {roleTagPlacement === 'top' && (
+          <div className="md:hidden flex justify-end px-4 pt-3">
+            <RoleTag />
+          </div>
+        )}
         {children}
       </main>
 

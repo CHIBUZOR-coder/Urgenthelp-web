@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, ChevronRight, MessageCircle, ArrowRight } from 'lucide-react';
-import { AppShell, HELPER_NAV_ITEMS } from '@/components/shell/AppShell';
+import { AppShell, HELPER_NAV_ITEMS, RoleTag } from '@/components/shell/AppShell';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
@@ -53,7 +53,7 @@ export function HelperHome() {
   }
 
   return (
-    <AppShell items={HELPER_NAV_ITEMS}>
+    <AppShell items={HELPER_NAV_ITEMS} roleTagPlacement="none">
       <div className="px-5 md:px-8 pt-4 pb-6 max-w-5xl">
         <div className="flex items-center gap-3">
           <UserAvatar
@@ -77,6 +77,7 @@ export function HelperHome() {
             <MessageCircle className="w-5 h-5" />
           </button>
         </div>
+        <RoleTag className="md:hidden mt-3" />
 
         <div className="bg-panel border border-line rounded-card-lg p-4 flex items-center justify-between mt-6">
           <div>

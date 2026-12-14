@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, ChevronRight, Bell, Search, Calendar, ArrowRight, Sparkles, Shirt, Wrench, Zap, Fuel, MoreHorizontal } from 'lucide-react';
-import { AppShell } from '@/components/shell/AppShell';
+import { AppShell, RoleTag } from '@/components/shell/AppShell';
 import { Skeleton } from '@/components/Skeleton';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useAuthSetup } from '@/context/AuthSetupContext';
@@ -150,7 +150,7 @@ export function Home() {
   }
 
   return (
-    <AppShell>
+    <AppShell roleTagPlacement="none">
       <div className="px-5 md:px-8 pt-4 pb-6 max-w-5xl">
         <div className="flex items-center gap-3">
           <UserAvatar
@@ -176,6 +176,7 @@ export function Home() {
             <Bell className="w-5 h-5" />
           </button>
         </div>
+        <RoleTag className="md:hidden mt-3" />
 
         <form
           onSubmit={submitSearch}
