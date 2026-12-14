@@ -20,7 +20,7 @@ export function toMatchCandidate(c: MatchCandidateSchema, price: number): MatchC
   return {
     helper_id: c.helper_id,
     display_name: c.full_name,
-    avatar_url: c.profile_photo_url ?? fallbackAvatarUrl(c.helper_id),
+    avatar_url: c.profile_photo_url ?? fallbackAvatarUrl(c.helper_id, c.full_name),
     match_score: c.match_score,
     distance_km: c.distance_km,
     eta_minutes: Math.max(5, Math.round(c.distance_km * 3)),

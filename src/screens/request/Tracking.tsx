@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, Phone, MessageCircle, ShieldCheck, Siren, RefreshCw } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
+import { UserAvatar } from '@/components/UserAvatar';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import { getBooking, ApiError } from '@/lib/api';
@@ -158,7 +159,13 @@ export function Tracking() {
       <div className="flex-1 flex flex-col bg-panel rounded-t-[28px] -mt-7 relative px-5 md:px-8 pt-5 pb-8">
         <div className="w-10 h-1 rounded-full bg-line mx-auto mb-4" />
         <div className="flex items-center gap-3">
-          {selectedHelper && <img src={selectedHelper.avatar_url} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />}
+          {selectedHelper && (
+            <UserAvatar
+              src={selectedHelper.avatar_url}
+              seed={selectedHelper.helper_id}
+              className="w-14 h-14 rounded-full object-cover shrink-0"
+            />
+          )}
           <div className="flex-1 min-w-0">
             <h1 className="font-display font-semibold text-xl text-ink truncate">
               {serverStatus === 'en_route' ? `${helperFirst} is on the way` : `${helperFirst} accepted`}

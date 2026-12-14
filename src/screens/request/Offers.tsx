@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Info, Sparkles, Star, BadgeCheck, RefreshCw, Handshake } from 'lucide-react';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
+import { UserAvatar } from '@/components/UserAvatar';
 import {
   selectHelper as selectHelperApi,
   acceptCounterOffer,
@@ -202,7 +203,11 @@ function OfferCard({
         )
       )}
       <div className="flex items-center gap-3">
-        <img src={offer.avatar_url} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
+        <UserAvatar
+          src={offer.avatar_url}
+          seed={offer.helper_id}
+          className="w-14 h-14 rounded-full object-cover shrink-0"
+        />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1">
             <span className="font-semibold text-ink text-base truncate">{offer.display_name}</span>

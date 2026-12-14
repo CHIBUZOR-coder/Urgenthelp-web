@@ -3,6 +3,7 @@ import { useNavigate, useParams, Navigate } from 'react-router-dom';
 import { ChevronLeft, Heart, BadgeCheck, Star } from 'lucide-react';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
+import { UserAvatar } from '@/components/UserAvatar';
 import { selectHelper as selectHelperApi, ApiError } from '@/lib/api';
 
 export function HelperProfile() {
@@ -42,9 +43,9 @@ export function HelperProfile() {
     <div className="min-h-screen bg-surface md:flex md:items-center md:justify-center md:py-10">
       <div className="bg-panel w-full md:max-w-3xl md:max-h-[85vh] md:rounded-card-lg md:shadow-lg2 md:border md:border-line overflow-y-auto">
         <div className="relative">
-          <img
+          <UserAvatar
             src={helper.avatar_url}
-            alt=""
+            seed={helper.helper_id}
             className="w-full h-[280px] md:h-[320px] object-cover"
           />
           <button

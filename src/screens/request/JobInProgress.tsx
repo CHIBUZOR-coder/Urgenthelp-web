@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { X, MessageCircle, Flag, ShieldCheck, Lock, Check } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
+import { UserAvatar } from '@/components/UserAvatar';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import { ApiError, getBooking, getBookingPaymentSummary, type BookingResponse, type PaymentStatus } from '@/lib/api';
@@ -129,7 +130,13 @@ export function JobInProgress() {
         </div>
 
         <div className="flex items-center gap-3 bg-panel border border-line rounded-card-lg p-4 mt-6">
-          {selectedHelper && <img src={selectedHelper.avatar_url} alt="" className="w-12 h-12 rounded-full object-cover shrink-0" />}
+          {selectedHelper && (
+            <UserAvatar
+              src={selectedHelper.avatar_url}
+              seed={selectedHelper.helper_id}
+              className="w-12 h-12 rounded-full object-cover shrink-0"
+            />
+          )}
           <div className="flex-1 min-w-0">
             <div className="font-semibold text-ink text-base truncate">{selectedHelper?.display_name ?? 'Your helper'}</div>
             <div className="text-ink-soft text-sm">{booking?.category_name ?? ''}</div>
