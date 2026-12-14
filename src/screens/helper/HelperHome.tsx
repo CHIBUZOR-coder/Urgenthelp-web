@@ -63,7 +63,10 @@ export function HelperHome() {
           />
           <div className="flex-1 min-w-0">
             <h1 className="font-display font-semibold text-lg text-ink truncate">Good morning, {helperFirst}</h1>
-            <button className="flex items-center gap-1 text-ink-soft text-sm mt-0.5">
+            <button
+              onClick={() => navigate('/helper/area-hours')}
+              className="flex items-center gap-1 text-ink-soft text-sm mt-0.5"
+            >
               <MapPin className="w-3.5 h-3.5" />
               {areaLabel || 'Set your area'}
               <ChevronRight className="w-3.5 h-3.5" />
