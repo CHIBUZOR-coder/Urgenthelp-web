@@ -1,6 +1,6 @@
 # UrgentHelp Web — Progress
 
-Last updated: 2026-12-14 (session 4, continued)
+Last updated: 2026-12-14 (session 4, continued further)
 Backend Swagger: https://34.255.6.62.sslip.io/docs (OpenAPI: https://34.255.6.62.sslip.io/openapi.json)
 
 ## 1. What this project is
@@ -574,3 +574,58 @@ fixed and pushed the same session:
   to fall back to. Fixed both: `fallbackAvatarUrl()` now generates a local inline SVG (colored
   circle + initial) instead of a network request, so it can never fail to load regardless of
   extensions/network filtering; all four screens switched to `UserAvatar`.
+- **Avatar initials were seed-derived, not name-derived**: the fallback's "initial" came from
+  hashing a UUID/phone seed, which is why it sometimes showed a random digit instead of a
+  letter. Added a `name`/`fallbackName` prop to `fallbackAvatarUrl()`, `UserAvatar`, and
+  `EditableAvatar`, and threaded each person's real display name through every call site
+  app-wide (`candidates.ts`, `Offers.tsx`, `HelperProfile.tsx`, `Tracking.tsx`,
+  `JobInProgress.tsx`, `WaitingForHelper.tsx`, `Account.tsx`, `HelperProfilePage.tsx`,
+  `Home.tsx`, `HelperHome.tsx`) so the fallback always shows that person's first letter,
+  Gmail-style — never a character derived from an id.
+
+## 10. Session 4 continued (2026-12-14, same day) — booking data loss + fake price bug
+
+Reported live: "the fair price was 7200, when I click to get helpers, but I decided to go back
+I saw 21,000." Two separate bugs, both fixed:
+
+- **`FairPrice.tsx` had hardcoded fake fallback prices** (`?? 18000`, `?? 21000`, `?? 24000`) —
+  leftover mock defaults from before the real backend was wired up (session 3). These silently
+  rendered whenever `BookingRequestContext.priceRange` was `null`, which is exactly what the
+  user hit. Removed them entirely: if `bookingId`/`priceRange` are missing when this screen
+  renders, it now redirects back to restart the request instead of ever fabricating a number.
+- **Root cause of `priceRange` becoming `null`**: `BookingRequestContext` was pure in-memory
+  React state, and mobile browsers routinely reload a backgrounded tab — which silently wiped
+  the entire in-progress booking (category, schedule, address, price, everything) back to
+  defaults, not just the price. Checked that in-app "back" navigation itself was never the
+  cause (`reset()` is only called on cancel / rate-and-finish, never mid-flow, and the context
+  provider is mounted once at the app root so it doesn't remount on route changes) — the loss
+  only happens on an actual tab reload. Fixed by persisting the context to `sessionStorage` on
+  every change and hydrating from it on mount, so a reloaded tab restores exactly what was
+  collected. Only cleared by an explicit `reset()`, so data still survives any amount of
+  backing up through the flow — unless the customer actually changes it.
+
+## 11. Session 4 continued (2026-12-14, same day) — counter-offer live-verified, job alert redesigned
+
+- **"I sent a counter offer but the customer didn't see it"** — reproduced the exact flow live
+  against the real backend (create booking → match → helper counter-offer → customer polls
+  `GET /bookings/{id}`, precisely what `Offers.tsx`'s own 4s poll calls). Confirmed the backend
+  contract and the current frontend code are both correct: a valid counter immediately shows up
+  as `status: "countered"` with the real `proposed_price` on the next poll. One real thing
+  caught along the way: a counter more than ±30% off the recommended price is rejected
+  server-side (`BOOKING_PRICE_OUT_OF_RANGE`) — already surfaced to the helper as a real error,
+  not a silent failure, since the fair-price range is shown on their screen. Given everything
+  tests correctly end-to-end, the live report is almost certainly the same stale-tab/service-
+  worker caching issue from earlier in this session, not a new code bug — the countered-offer
+  UI in `Offers.tsx` was itself only added partway through this session, so a tab open since
+  before that shipped would never show it regardless of how many counters a helper sends.
+- **New-job alert redesigned** (Sally/UX): the old `IncomingJobBanner` was a full-width card
+  fixed to the top of every `/helper/*` screen indefinitely until acted on — overlapping the
+  role tag and reading as stuck/broken rather than a notification. Replaced with a bell icon +
+  numeric badge (`JobAlertBell.tsx`) in the header, matching the standard notification pattern
+  (Uber/Bolt driver apps included) instead of a persistent banner. Tapping it opens a small
+  dropdown with the job summary and a View action, rather than navigating immediately. Badge
+  count comes from the real `total` of matched offers (`HelperPendingJobContext`), and clears
+  once the helper has actually seen it — opening the bell, or landing on that exact job's own
+  request screen by any path — tracked by that job's id, so a genuinely new offer replacing a
+  seen one lights the badge again on its own. The existing "New job nearby" card further down
+  Helper Home (already correctly sized/placed) is unchanged.

@@ -4,6 +4,7 @@ import { Home, Calendar, Wallet, User, Briefcase, TrendingUp, type LucideIcon } 
 import { Logo } from '@/components/Logo';
 import { useAuth } from '@/context/AuthContext';
 import { useHelperJobOptional } from '@/context/HelperJobContext';
+import { JobAlertBell } from '@/components/helper/JobAlertBell';
 
 export interface NavItem {
   to: string;
@@ -84,9 +85,12 @@ export function AppShell({ children, items = CUSTOMER_NAV_ITEMS, roleTagPlacemen
   return (
     <div className="min-h-screen md:grid md:grid-cols-[230px_1fr]">
       <aside className="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-[230px] bg-panel border-r border-line p-5">
-        <div className="mb-8">
-          <Logo />
-          <RoleTag className="mt-2" />
+        <div className="mb-8 flex items-start justify-between">
+          <div>
+            <Logo />
+            <RoleTag className="mt-2" />
+          </div>
+          <JobAlertBell />
         </div>
         <nav className="flex flex-col gap-1">
           {SIDEBAR_ITEMS.map((item) => (
@@ -108,8 +112,9 @@ export function AppShell({ children, items = CUSTOMER_NAV_ITEMS, roleTagPlacemen
 
       <main className="md:col-start-2 pb-28 md:pb-0">
         {roleTagPlacement === 'top' && (
-          <div className="md:hidden flex justify-end px-4 pt-3">
+          <div className="md:hidden flex items-center justify-end gap-2 px-4 pt-3">
             <RoleTag />
+            <JobAlertBell />
           </div>
         )}
         {children}

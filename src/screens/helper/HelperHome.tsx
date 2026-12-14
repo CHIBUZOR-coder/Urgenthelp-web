@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, ChevronRight, MessageCircle, ArrowRight } from 'lucide-react';
 import { AppShell, HELPER_NAV_ITEMS, RoleTag } from '@/components/shell/AppShell';
+import { JobAlertBell } from '@/components/helper/JobAlertBell';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
@@ -73,6 +74,7 @@ export function HelperHome() {
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
+          <JobAlertBell />
           <button
             onClick={() => navigate('/helper/messages')}
             aria-label="Messages"

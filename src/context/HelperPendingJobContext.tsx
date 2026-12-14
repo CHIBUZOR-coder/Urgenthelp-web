@@ -5,7 +5,17 @@ import { notify } from '@/lib/notify';
 
 interface HelperPendingJobContextValue {
   pendingJob: BookingResponse | null;
+  // How many offers are actually sitting in 'matched' status for this
+  // helper right now (the API's own total, not just the one preview job) —
+  // what the bell's badge number reflects.
+  pendingCount: number;
   error: string | null;
+  // True once the badge for the *current* pendingJob has been dismissed
+  // (bell opened, or the helper landed on that job's own request screen).
+  // Keyed by job id, not a plain boolean, so a genuinely new offer — even
+  // one replacing a just-seen one — lights the badge again on its own.
+  seen: boolean;
+  markSeen: () => void;
 }
 
 const HelperPendingJobContext = createContext<HelperPendingJobContextValue | null>(null);
@@ -17,13 +27,16 @@ const HelperPendingJobContext = createContext<HelperPendingJobContextValue | nul
 export function HelperPendingJobProvider({ children }: { children: ReactNode }) {
   const { accessToken } = useAuth();
   const [pendingJob, setPendingJob] = useState<BookingResponse | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [seenJobId, setSeenJobId] = useState<string | null>(null);
   const inFlight = useRef(false);
   const lastNotifiedId = useRef<string | null>(null);
 
   useEffect(() => {
     if (!accessToken) {
       setPendingJob(null);
+      setPendingCount(0);
       return;
     }
     let active = true;
@@ -45,6 +58,7 @@ export function HelperPendingJobProvider({ children }: { children: ReactNode }) 
         setPendingJob((current) =>
           current?.id === next?.id && current?.updated_at === next?.updated_at ? current : next
         );
+        setPendingCount(res.total);
         setError(null);
       } catch (err) {
         if (!active) return;
@@ -65,8 +79,11 @@ export function HelperPendingJobProvider({ children }: { children: ReactNode }) 
     };
   }, [accessToken]);
 
+  const seen = pendingJob == null || seenJobId === pendingJob.id;
+  const markSeen = () => setSeenJobId(pendingJob?.id ?? null);
+
   return (
-    <HelperPendingJobContext.Provider value={{ pendingJob, error }}>
+    <HelperPendingJobContext.Provider value={{ pendingJob, pendingCount, error, seen, markSeen }}>
       {children}
     </HelperPendingJobContext.Provider>
   );
@@ -76,4 +93,12 @@ export function useHelperPendingJob() {
   const ctx = useContext(HelperPendingJobContext);
   if (!ctx) throw new Error('useHelperPendingJob must be used within HelperPendingJobProvider');
   return ctx;
+}
+
+// For the shared JobAlertBell rendered from AppShell, which is mounted on
+// both customer and helper screens — HelperPendingJobProvider only wraps
+// /helper/*, so this lets the bell quietly render nothing on customer
+// screens instead of throwing, the same pattern as useHelperJobOptional.
+export function useHelperPendingJobOptional() {
+  return useContext(HelperPendingJobContext);
 }

@@ -4,6 +4,7 @@ import { X, MapPin, Hourglass, Handshake } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
+import { useHelperPendingJobOptional } from '@/context/HelperPendingJobContext';
 import {
   getBooking,
   getHelperBookings,
@@ -25,6 +26,13 @@ export function HelperJobRequest() {
   const navigate = useNavigate();
   const { bookingId } = useParams<{ bookingId: string }>();
   const { accessToken, profile } = useAuth();
+  const pendingJobCtx = useHelperPendingJobOptional();
+  // Read via a ref inside the polling effect below so a fresh pendingJob
+  // arriving from the provider's own poll (every 4s, independent of this
+  // screen's effect) is always checked against, without making the ref
+  // itself a dependency that would restart this effect's interval.
+  const pendingJobCtxRef = useRef(pendingJobCtx);
+  pendingJobCtxRef.current = pendingJobCtx;
   const [booking, setBooking] = useState<BookingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
@@ -67,6 +75,12 @@ export function HelperJobRequest() {
             return;
           }
           setBooking(b);
+          // Landing on this screen for the exact job the bell is tracking —
+          // via the bell's own "View", the Home card, or a direct link —
+          // counts as having seen the alert, so its badge doesn't keep
+          // showing once the helper is already looking right at it.
+          const pjCtx = pendingJobCtxRef.current;
+          if (pjCtx?.pendingJob?.id === b.id) pjCtx.markSeen();
           // Once a counter is sent, the booking itself stays 'matched' (the
           // customer hasn't decided yet) — what to watch instead is this
           // helper's own offer moving to a final state.
