@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { MatchCandidate } from '@/types';
 import type { CreateBookingRequest, PriceRange } from '@/lib/api';
 import { DEFAULT_CATEGORY, getServiceCategory } from '@/data/serviceCategories';
@@ -98,8 +98,34 @@ function initialStateFor(category: string): BookingRequestState {
 
 const BookingRequestContext = createContext<BookingRequestContextValue | null>(null);
 
+// Mobile browsers routinely reload a backgrounded tab, which would otherwise
+// wipe this in-memory context mid-booking (the user never asked to start
+// over — the tab just restarted). Persisting to sessionStorage means
+// navigating "back" or returning to a reloaded tab restores exactly what was
+// collected, not a fresh/default state. Cleared explicitly by reset().
+const STORAGE_KEY = 'urgenthelp.bookingRequest';
+
+function hydrate(): BookingRequestState {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (raw) return { ...initialStateFor(DEFAULT_CATEGORY), ...JSON.parse(raw) };
+  } catch {
+    // Corrupt or inaccessible storage — fall through to a clean default state.
+  }
+  return initialStateFor(DEFAULT_CATEGORY);
+}
+
 export function BookingRequestProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<BookingRequestState>(() => initialStateFor(DEFAULT_CATEGORY));
+  const [state, setState] = useState<BookingRequestState>(hydrate);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Storage full/unavailable (e.g. private browsing) — booking still
+      // works for this tab session, it just won't survive a reload.
+    }
+  }, [state]);
 
   const value: BookingRequestContextValue = {
     ...state,
@@ -120,7 +146,14 @@ export function BookingRequestProvider({ children }: { children: ReactNode }) {
     setBookingId: (bookingId) => setState((s) => ({ ...s, bookingId })),
     setOfferedPrice: (offeredPrice) => setState((s) => ({ ...s, offeredPrice })),
     setCandidates: (candidates) => setState((s) => ({ ...s, candidates })),
-    reset: () => setState(initialStateFor(DEFAULT_CATEGORY)),
+    reset: () => {
+      try {
+        sessionStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Nothing to clean up if storage was never available.
+      }
+      setState(initialStateFor(DEFAULT_CATEGORY));
+    },
   };
 
   return <BookingRequestContext.Provider value={value}>{children}</BookingRequestContext.Provider>;

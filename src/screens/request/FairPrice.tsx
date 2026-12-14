@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SprayCan, ListChecks, Clock, MapPin, Info, Minus, Plus } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
@@ -46,9 +46,22 @@ export function FairPrice() {
   const { accessToken } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const minimum = priceRange?.minimum ?? 18000;
-  const recommended = priceRange?.recommended ?? 21000;
-  const maximum = priceRange?.maximum ?? 24000;
+
+  // priceRange only comes from a real booking the backend just priced (see
+  // WhenAndWhere.tsx). If it's missing here — e.g. this tab was reloaded and
+  // even sessionStorage didn't have it (private browsing, storage cleared) —
+  // there is no real price to show. Showing a fabricated number instead of
+  // recovering was the bug reported 2026-12-14 (saw ₦7,200, went back, saw a
+  // hardcoded ₦21,000). Restart the flow honestly instead.
+  useEffect(() => {
+    if (!bookingId || !priceRange) {
+      navigate('/request/job-details', { replace: true });
+    }
+  }, [bookingId, priceRange, navigate]);
+
+  if (!bookingId || !priceRange) return null;
+
+  const { minimum, recommended, maximum } = priceRange;
   const selected = offeredPrice ?? recommended;
   const pct = maximum > minimum ? ((selected - minimum) / (maximum - minimum)) * 100 : 50;
   const step = Math.max(1, Math.round((maximum - minimum) / 100));
