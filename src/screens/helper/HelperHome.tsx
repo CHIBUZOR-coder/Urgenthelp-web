@@ -59,6 +59,7 @@ export function HelperHome() {
           <UserAvatar
             src={profilePhotoUrl}
             seed={profile?.id ?? phone ?? 'helper'}
+            name={fullName || displayName}
             className="w-11 h-11 rounded-full object-cover shrink-0"
           />
           <div className="flex-1 min-w-0">

@@ -206,6 +206,7 @@ function OfferCard({
         <UserAvatar
           src={offer.avatar_url}
           seed={offer.helper_id}
+          name={offer.display_name}
           className="w-14 h-14 rounded-full object-cover shrink-0"
         />
         <div className="flex-1 min-w-0">

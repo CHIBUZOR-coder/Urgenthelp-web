@@ -46,6 +46,7 @@ export function HelperProfile() {
           <UserAvatar
             src={helper.avatar_url}
             seed={helper.helper_id}
+            name={helper.display_name}
             className="w-full h-[280px] md:h-[320px] object-cover"
           />
           <button

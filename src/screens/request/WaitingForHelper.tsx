@@ -130,6 +130,7 @@ export function WaitingForHelper() {
           <UserAvatar
             src={selectedHelper.avatar_url}
             seed={selectedHelper.helper_id}
+            name={selectedHelper.display_name}
             className="w-20 h-20 rounded-full object-cover"
           />
         )}

@@ -156,6 +156,7 @@ export function Home() {
           <UserAvatar
             src={profilePhotoUrl}
             seed={profile?.id ?? phone ?? 'customer'}
+            name={fullName}
             className="w-11 h-11 rounded-full object-cover shrink-0"
           />
           <div className="flex-1 min-w-0">

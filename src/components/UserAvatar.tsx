@@ -8,10 +8,15 @@ import { fallbackAvatarUrl } from '@/lib/avatar';
 export function UserAvatar({
   src,
   seed,
+  name,
   className,
 }: {
   src: string | null;
   seed: string;
+  // The person's real name, so the placeholder's initial is theirs (like
+  // Gmail's avatar) instead of derived from `seed` (often a UUID, used only
+  // if this is omitted).
+  name?: string | null;
   className?: string;
 }) {
   const [broken, setBroken] = useState(false);
@@ -22,7 +27,7 @@ export function UserAvatar({
 
   return (
     <img
-      src={!broken && src ? src : fallbackAvatarUrl(seed)}
+      src={!broken && src ? src : fallbackAvatarUrl(seed, name)}
       alt=""
       onError={() => setBroken(true)}
       className={className}

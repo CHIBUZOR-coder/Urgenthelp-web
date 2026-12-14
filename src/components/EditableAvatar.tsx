@@ -9,14 +9,20 @@ export function EditableAvatar({
   src,
   size = 'w-14 h-14',
   fallbackSeed,
+  fallbackName,
   onUpload,
 }: {
-  src: string;
+  src: string | null;
   size?: string;
-  // Identifies the user for a deterministic external placeholder if `src`
-  // fails to load (e.g. the backend's current /storage 404 bug) — falls back
-  // to `src` itself if omitted, so existing callers keep compiling.
+  // Identifies the user for a deterministic local placeholder (colored
+  // circle + initial) when there's no real photo, or `src` fails to load
+  // (e.g. the backend's current /storage 404 bug) — falls back to `src`
+  // itself if omitted, so existing callers keep compiling.
   fallbackSeed?: string;
+  // The person's real name, so the placeholder's initial is theirs (like
+  // Gmail's avatar) instead of derived from `fallbackSeed` (often a UUID,
+  // used only if this is omitted).
+  fallbackName?: string | null;
   onUpload?: (file: File) => Promise<void>;
 }) {
   const [preview, setPreview] = useState<string | null>(null);
@@ -64,7 +70,7 @@ export function EditableAvatar({
       className={`relative ${size} shrink-0`}
     >
       <img
-        src={preview ?? (broken && fallbackSeed ? fallbackAvatarUrl(fallbackSeed) : src)}
+        src={preview ?? ((broken || !src) && fallbackSeed ? fallbackAvatarUrl(fallbackSeed, fallbackName) : src ?? undefined)}
         alt=""
         onError={() => setBroken(true)}
         className="w-full h-full rounded-full object-cover"

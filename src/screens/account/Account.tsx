@@ -82,8 +82,9 @@ export function Account() {
 
         <div className="flex items-center gap-3 bg-panel border border-line rounded-card-lg p-4 mt-4">
           <EditableAvatar
-            src={profilePhotoUrl || '/figma/user-tolu.png'}
+            src={profilePhotoUrl}
             fallbackSeed={profile?.id ?? displayPhone ?? 'customer'}
+            fallbackName={displayName}
             onUpload={async (file) => {
               await uploadProfilePhoto(file);
             }}

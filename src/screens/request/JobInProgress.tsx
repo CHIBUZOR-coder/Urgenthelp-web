@@ -134,6 +134,7 @@ export function JobInProgress() {
             <UserAvatar
               src={selectedHelper.avatar_url}
               seed={selectedHelper.helper_id}
+              name={selectedHelper.display_name}
               className="w-12 h-12 rounded-full object-cover shrink-0"
             />
           )}
