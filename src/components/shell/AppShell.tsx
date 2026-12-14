@@ -68,7 +68,6 @@ export function AppShell({ children, items = CUSTOMER_NAV_ITEMS }: { children: R
   const SIDEBAR_ITEMS = items;
   return (
     <div className="min-h-screen md:grid md:grid-cols-[230px_1fr]">
-      <RoleTag className="md:hidden fixed top-3 right-3 z-50 shadow-card" />
       <aside className="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-[230px] bg-panel border-r border-line p-5">
         <div className="mb-8">
           <Logo />
@@ -92,7 +91,18 @@ export function AppShell({ children, items = CUSTOMER_NAV_ITEMS }: { children: R
         </nav>
       </aside>
 
-      <main className="md:col-start-2 pb-28 md:pb-0">{children}</main>
+      <main className="md:col-start-2 pb-28 md:pb-0">
+        {/* Its own reserved row, not a fixed overlay — a floating badge
+            pinned to the viewport corner had no way to know where each
+            screen's own header controls (e.g. HelperHome's message button)
+            would land, so they'd crowd into each other. This pushes content
+            down instead of sitting on top of it, guaranteeing no overlap on
+            any screen. */}
+        <div className="md:hidden flex justify-end px-4 pt-3">
+          <RoleTag />
+        </div>
+        {children}
+      </main>
 
       <nav className="fixed left-5 right-5 bottom-6 md:hidden h-16 bg-brand rounded-pill flex items-center justify-between px-2 shadow-lg2 z-40">
         {SIDEBAR_ITEMS.map((item) => (
