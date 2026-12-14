@@ -1,6 +1,6 @@
 # UrgentHelp Web — Progress
 
-Last updated: 2026-12-10 (session 4)
+Last updated: 2026-12-14 (session 4, continued)
 Backend Swagger: https://34.255.6.62.sslip.io/docs (OpenAPI: https://34.255.6.62.sslip.io/openapi.json)
 
 ## 1. What this project is
@@ -515,3 +515,62 @@ is now a thin dispatcher: renders the 3D version if `VITE_MAPTILER_API_KEY` is s
 no credit card, same "code now, key later" pattern as LocationIQ), otherwise falls back to the
 flat version with identical props either way — nothing breaks for anyone running without that
 key configured.
+
+## 9. Session 4 continued (2026-12-14, same day) — live hands-on testing round
+
+User drove a real browser session as both customer and helper, reporting issues as found. All
+fixed and pushed the same session:
+
+- **"See all services" was two dead ends**: `Home.tsx`'s "See all" button had no `onClick`, and
+  the "More" tile was hardcoded `active: false` with fake "Coming soon" copy — meanwhile the
+  backend has 19 real categories and only 5 were ever reachable. Built `AllServices.tsx`
+  (`/services`), fetching every active category live. For the 14 without hand-authored issue
+  options, `getServiceCategory()` now builds an honest generic flow instead of silently
+  defaulting to Cleaning's irrelevant questions for an unrelated service.
+- **Role badge, three rounds of fixes**:
+  1. Added a pulsing "online" ring (`animate-ping`) to the badge dot — helpers only pulse while
+     actually toggled online (`HelperJobContext`, read via a new non-throwing
+     `useHelperJobOptional` so the shared badge doesn't crash on customer screens where that
+     provider isn't mounted); customers have no online/offline concept in this app, so theirs
+     always pulses while in use.
+  2. The badge was `position: fixed` pinned to the viewport corner, independent of each screen's
+     own content — collided with per-screen header controls that happened to land near there
+     too (e.g. `HelperHome.tsx`'s message button). Moved to a reserved row in normal document
+     flow instead, pushing content down rather than floating on top of it.
+  3. Refined further: that reserved-row placement stays the safe universal default (most
+     screens are just a plain page title with nothing to anchor the badge to), but the two
+     screens with a real greeting/address block (`Home.tsx`, `HelperHome.tsx`) now place it
+     inline under the address instead, via a new `AppShell` prop `roleTagPlacement="none"` plus
+     an exported `RoleTag` — reads better grouped with the identity info it's describing.
+- **PWA updates weren't reaching open tabs**: `registerType: 'autoUpdate'` downloads and
+  activates a new service worker in the background on deploy, but never forced an
+  already-open tab to actually reload onto it — confirmed live by checking the Vercel
+  dashboard directly: the correct commit showed "Ready" in production while the device kept
+  rendering an old build. This was a real, recurring source of "nothing changed" reports
+  this session. Fixed in `src/main.tsx`: forces one reload the moment a new service worker
+  actually takes control, plus polls for an update every 60s while the tab is visible so a
+  long-lived session notices a new deploy without needing a navigation to trigger it.
+- **Helper matching uses a stale, manually-declared address, not real position** — confirmed
+  live with a real repro: registered a helper's address ~8km from a test customer, then
+  physically stood next to that customer with the same device. The app still showed the
+  helper 8.19 km away. Confirmed why: a helper has exactly one lat/lng pair (`PUT /users/me`),
+  and both `GET /helpers/nearby`'s `distance_km` and whatever `/bookings/{id}/match` uses
+  internally can only read from that same field — there's no live/current-location concept
+  anywhere. Documented as **Part 2** of `LIVE_LOCATION_BACKEND_SPEC.md` (already sent to the
+  backend dev) — needs a genuinely separate "current location" field distinct from the
+  declared address, pinged by the helper's app while online, with matching preferring it when
+  fresh. Until that ships, `HelperHome.tsx`'s own area/location button had no `onClick` at all
+  (same dead-button pattern as the earlier customer `Home.tsx` bug) — wired it to the existing
+  `HelperAreaHours.tsx` screen, which already does real GPS-first location updates via
+  `PUT /users/me`, so there's at least a working one-tap manual override today.
+- **Broken candidate avatars, two combined bugs**: (1) `fallbackAvatarUrl()` called out to a
+  third-party image service (`i.pravatar.cc`) for any candidate with no real photo — can be
+  blocked by common ad/privacy browser extensions, with nothing further to fall back to;
+  confirmed this is what the user was seeing (broken-image icons on every candidate card,
+  none of the test accounts had uploaded a real photo). (2) `Offers.tsx`, `HelperProfile.tsx`,
+  `Tracking.tsx`, `JobInProgress.tsx` all rendered avatars via a plain `<img>` with no
+  `onError` handling, even though `UserAvatar.tsx` (used elsewhere) already had that recovery
+  logic — so a *real* photo URL that 404s (the known backend `/storage` bug) also had nowhere
+  to fall back to. Fixed both: `fallbackAvatarUrl()` now generates a local inline SVG (colored
+  circle + initial) instead of a network request, so it can never fail to load regardless of
+  extensions/network filtering; all four screens switched to `UserAvatar`.
