@@ -70,7 +70,7 @@ const SERVICES = [
   { icon: Wrench, label: 'Plumbing', caption: 'Quote first', active: true },
   { icon: Zap, label: 'Electrical', caption: 'Quote first', active: true },
   { icon: Fuel, label: 'Generator', caption: 'Quote first', active: true },
-  { icon: MoreHorizontal, label: 'More', caption: 'Coming soon', active: false },
+  { icon: MoreHorizontal, label: 'More', caption: 'See all', active: true },
 ];
 
 export function Home() {
@@ -222,7 +222,9 @@ export function Home() {
 
         <div className="flex items-center justify-between mt-8">
           <h2 className="font-display font-semibold text-lg text-ink">Services</h2>
-          <button className="text-brand font-semibold text-sm">See all</button>
+          <button onClick={() => navigate('/services')} className="text-brand font-semibold text-sm">
+            See all
+          </button>
         </div>
         {visibleServices.length > 0 ? (
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3 mt-3">
@@ -232,6 +234,10 @@ export function Home() {
                   type="button"
                   key={s.label}
                   onClick={() => {
+                    if (s.label === 'More') {
+                      navigate('/services');
+                      return;
+                    }
                     setCategory(s.label);
                     navigate('/request/job-details');
                   }}

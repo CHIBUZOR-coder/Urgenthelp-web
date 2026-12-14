@@ -90,6 +90,31 @@ export const SERVICE_CATEGORIES: Record<string, ServiceCategoryConfig> = {
 
 export const DEFAULT_CATEGORY = 'Cleaning';
 
+function humanizeSlug(slug: string) {
+  return slug.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+// Picked from the "All services" screen (src/screens/request/AllServices.tsx),
+// which lists every real backend category (19 as of 2026-12-14), not just
+// the 5 with hand-authored issue options/extras below. For one of those
+// other 14, `key` arrives as the real backend slug (not a display label) —
+// build an honest generic config from it instead of silently falling back
+// to Cleaning's irrelevant issue options for, say, a babysitting job. The
+// slug is what WhenAndWhere.tsx actually needs to resolve a real
+// category_id; everything else here is just reasonable generic copy.
 export function getServiceCategory(key: string | null | undefined): ServiceCategoryConfig {
-  return (key && SERVICE_CATEGORIES[key]) || SERVICE_CATEGORIES[DEFAULT_CATEGORY];
+  if (key && SERVICE_CATEGORIES[key]) return SERVICE_CATEGORIES[key];
+  if (key) {
+    return {
+      key,
+      slug: key,
+      headerTitle: humanizeSlug(key),
+      hasRoomCounts: false,
+      issueOptions: [
+        { id: 'general', name: 'Tell us what you need', desc: "Describe the job and we'll match the right helper", durationHours: 2 },
+      ],
+      extrasOptions: [],
+    };
+  }
+  return SERVICE_CATEGORIES[DEFAULT_CATEGORY];
 }

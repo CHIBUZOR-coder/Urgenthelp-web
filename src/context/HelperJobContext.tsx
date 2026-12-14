@@ -77,3 +77,11 @@ export function useHelperJob() {
   if (!ctx) throw new Error('useHelperJob must be used within HelperJobProvider');
   return ctx;
 }
+
+// Null outside HelperJobProvider instead of throwing — for shared UI
+// (AppShell's RoleTag) that renders on both customer and helper screens and
+// needs to know whether it's in a helper context at all, not just read its
+// state assuming it already is one.
+export function useHelperJobOptional() {
+  return useContext(HelperJobContext);
+}

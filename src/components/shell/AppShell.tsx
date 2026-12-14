@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { Home, Calendar, Wallet, User, Briefcase, TrendingUp, type LucideIcon } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { useAuth } from '@/context/AuthContext';
+import { useHelperJobOptional } from '@/context/HelperJobContext';
 
 export interface NavItem {
   to: string;
@@ -36,15 +37,28 @@ export const HELPER_NAV_ITEMS: NavItem[] = [
 // Helper role as something to be cautious about.
 function RoleTag({ className = '' }: { className?: string }) {
   const { role } = useAuth();
+  // Null on customer screens (HelperJobProvider only wraps /helper/*) — safe
+  // to call here since useHelperJobOptional never throws, unlike useHelperJob.
+  const helperJob = useHelperJobOptional();
   if (!role) return null;
   const isHelper = role === 'helper';
+  // Customers have no online/offline concept in this app — while they're
+  // using it, they're "live" by definition, so the dot always pings for
+  // them. Helpers have a real toggle (HelperHome.tsx), so it only pings
+  // when they've actually gone online — a pinging dot on an offline helper
+  // would be lying about whether they're currently receiving job offers.
+  const pinging = isHelper ? Boolean(helperJob?.online) : true;
+  const dotColor = isHelper ? 'bg-ai' : 'bg-brand';
   return (
     <span
       className={`inline-flex items-center gap-1.5 pl-2 pr-2.5 h-6 rounded-pill text-xs font-semibold ${
         isHelper ? 'bg-ai/10 text-ai' : 'bg-brand/10 text-brand'
       } ${className}`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isHelper ? 'bg-ai' : 'bg-brand'}`} />
+      <span className="relative flex w-1.5 h-1.5 shrink-0">
+        {pinging && <span className={`absolute inline-flex w-full h-full rounded-full ${dotColor} opacity-75 animate-ping`} />}
+        <span className={`relative inline-flex w-1.5 h-1.5 rounded-full ${dotColor}`} />
+      </span>
       {isHelper ? 'Helper' : 'Customer'}
     </span>
   );
