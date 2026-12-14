@@ -64,7 +64,7 @@ export function HelperHome() {
             className="w-11 h-11 rounded-full object-cover shrink-0"
           />
           <div className="flex-1 min-w-0">
-            <h1 className="font-display font-semibold text-lg text-ink truncate">Good morning, {helperFirst}</h1>
+            <h1 className="font-display font-semibold text-lg text-ink truncate">Hi, {helperFirst}</h1>
             <button
               onClick={() => navigate('/helper/area-hours')}
               className="flex items-center gap-1 text-ink-soft text-sm mt-0.5"

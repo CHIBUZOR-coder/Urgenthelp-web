@@ -629,3 +629,6 @@ I saw 21,000." Two separate bugs, both fixed:
   request screen by any path — tracked by that job's id, so a genuinely new offer replacing a
   seen one lights the badge again on its own. The existing "New job nearby" card further down
   Helper Home (already correctly sized/placed) is unchanged.
+- **Greeting simplified to "Hi, {name}"** on both Home.tsx and HelperHome.tsx — replaces the
+  time-of-day "Good morning/afternoon/evening" (Home.tsx) and the always-"Good morning"
+  regardless of actual time (HelperHome.tsx, never varied by hour to begin with).

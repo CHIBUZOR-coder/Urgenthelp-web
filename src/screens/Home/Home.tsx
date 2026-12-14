@@ -81,8 +81,7 @@ export function Home() {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [activeBooking, setActiveBooking] = useState<BookingResponse | null>(null);
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greeting = 'Hi';
   const displayFirstName = firstName || fullName?.split(' ')[0] || '';
   const visibleServices = SERVICES.filter((s) => s.label.toLowerCase().includes(query.trim().toLowerCase()));
 
