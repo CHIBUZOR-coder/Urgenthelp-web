@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, ChevronRight, Bell, Search, Calendar, ArrowRight, Sparkles, Shirt, Wrench, Zap, Fuel, MoreHorizontal } from 'lucide-react';
+import { MapPin, ChevronRight, Bell, Search, Calendar, ArrowRight, Sparkles, Shirt, Wrench, Zap, Fuel, MoreHorizontal, RefreshCw } from 'lucide-react';
 import { AppShell, RoleTag } from '@/components/shell/AppShell';
 import { Skeleton } from '@/components/Skeleton';
 import { UserAvatar } from '@/components/UserAvatar';
@@ -8,6 +8,7 @@ import { useAuthSetup } from '@/context/AuthSetupContext';
 import { useAuth } from '@/context/AuthContext';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { getCustomerBookings, type BookingResponse, type BookingStatus } from '@/lib/api';
+import { categoryKeyForSlug } from '@/data/serviceCategories';
 
 const ACTIVE_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress'];
 
@@ -81,6 +82,7 @@ export function Home() {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [activeBooking, setActiveBooking] = useState<BookingResponse | null>(null);
+  const [lastCompletedBooking, setLastCompletedBooking] = useState<BookingResponse | null>(null);
   const greeting = 'Hi';
   const displayFirstName = firstName || fullName?.split(' ')[0] || '';
   const visibleServices = SERVICES.filter((s) => s.label.toLowerCase().includes(query.trim().toLowerCase()));
@@ -98,6 +100,10 @@ export function Home() {
           .filter((b) => ACTIVE_STATUSES.includes(b.status))
           .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
         setActiveBooking(active ?? null);
+        const lastCompleted = res.items
+          .filter((b) => b.status === 'completed')
+          .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
+        setLastCompletedBooking(lastCompleted ?? null);
       })
       .catch(() => {
         // Not worth blocking the Home screen over — the card just won't show.
@@ -112,6 +118,19 @@ export function Home() {
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
+    navigate('/request/job-details');
+  }
+
+  function bookAgain() {
+    if (!lastCompletedBooking) return;
+    // Previously a hardcoded "Kemi Balogun · Laundry" card that navigated
+    // without ever setting the category — so tapping it always opened
+    // whatever category happened to still be left in BookingRequestContext
+    // (e.g. Home cleaning's questions after a real Generator repair booking).
+    // Fixed to resolve the actual completed booking's own category.
+    if (lastCompletedBooking.category_slug) {
+      setCategory(categoryKeyForSlug(lastCompletedBooking.category_slug));
+    }
     navigate('/request/job-details');
   }
 
@@ -273,17 +292,31 @@ export function Home() {
           <p className="text-ink-soft text-sm mt-4">No services match "{query}".</p>
         )}
 
-        <h2 className="font-display font-semibold text-lg text-ink mt-8">Book again</h2>
-        <div className="mt-3 bg-panel border border-line rounded-card-lg p-4 flex items-center gap-3 max-w-md">
-          <img src="/figma/helper-kemi.png" alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
-          <div className="flex-1 min-w-0">
-            <div className="font-semibold text-ink text-base truncate">Kemi Balogun</div>
-            <div className="text-ink-soft text-sm">Laundry · last booked 12 Sep</div>
-          </div>
-          <button onClick={() => navigate('/request/job-details')} className="h-11 px-[18px] rounded-full bg-panel-2 text-ink text-sm font-bold shrink-0">
-            Book
-          </button>
-        </div>
+        {lastCompletedBooking && (
+          <>
+            <h2 className="font-display font-semibold text-lg text-ink mt-8">Book again</h2>
+            <div className="mt-3 bg-panel border border-line rounded-card-lg p-4 flex items-center gap-3 max-w-md">
+              <div className="w-14 h-14 rounded-full bg-[#EDF2FC] flex items-center justify-center text-brand shrink-0">
+                <RefreshCw className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="font-semibold text-ink text-base truncate">
+                  {lastCompletedBooking.category_name ?? 'Service request'}
+                </div>
+                <div className="text-ink-soft text-sm">
+                  Last booked{' '}
+                  {new Date(lastCompletedBooking.updated_at).toLocaleDateString(undefined, {
+                    day: 'numeric',
+                    month: 'short',
+                  })}
+                </div>
+              </div>
+              <button onClick={bookAgain} className="h-11 px-[18px] rounded-full bg-panel-2 text-ink text-sm font-bold shrink-0">
+                Book
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </AppShell>
   );

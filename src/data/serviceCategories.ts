@@ -118,3 +118,16 @@ export function getServiceCategory(key: string | null | undefined): ServiceCateg
   }
   return SERVICE_CATEGORIES[DEFAULT_CATEGORY];
 }
+
+// Home.tsx's "Book again" card only has a real booking's backend slug
+// (BookingResponse.category_slug) to go on, not one of the 5 hand-authored
+// labels above. Resolving straight to the slug would still work (the
+// generic-fallback branch above handles any slug), but a past Cleaning or
+// Laundry booking deserves its own tailored issue options back, not the
+// generic "Tell us what you need" — so look up the hand-authored label
+// whose own `slug` matches first, and only fall back to the raw slug for
+// the 14 categories with no hand-authored entry.
+export function categoryKeyForSlug(slug: string): string {
+  const entry = Object.values(SERVICE_CATEGORIES).find((c) => c.slug === slug);
+  return entry?.key ?? slug;
+}

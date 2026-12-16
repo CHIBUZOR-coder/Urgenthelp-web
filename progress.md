@@ -670,3 +670,28 @@ I saw 21,000." Two separate bugs, both fixed:
   map is constructed — Vite's `?url` suffix makes it actually bundle the real worker file with a
   proper hashed path and gives MapLibre that real URL. Confirmed via a local build that
   `dist/assets/maplibre-gl-worker-*.mjs` is now genuinely emitted (it wasn't before).
+- **"i see myself in worls, i have to zoom in to see the helper and customer dots"** — the
+  default camera (45° pitch, 64px fit-bounds padding) left too little vertical room in the
+  tracking card's short (~280–320px) container to actually see the pins, in a mostly-sky view.
+  Reduced pitch to 25° and padding to 40px, raised the `fitBounds` max zoom from 16 to 17, both
+  on initial load and on the camera's first fit to the real helper/customer positions.
+
+## 14. Session 4 continued (2026-12-16, same day) — "Book again" showed the wrong category
+
+- **Reported via the backend dev**: booked a generator repair, paid, tapped "Book again" on
+  Home, and landed on the Home-cleaning job-details UI instead. Root cause: the "Book again"
+  card was 100% hardcoded mock data ("Kemi Balogun", "Laundry · last booked 12 Sep", a static
+  photo) whose button navigated straight to `/request/job-details` without ever calling
+  `setCategory()` — so the job-details screen just rendered whatever category was already left
+  in `BookingRequestContext` from before, never the one actually just completed.
+- **Fixed**: the card now reflects the customer's real last *completed* booking (fetched from
+  the same `getCustomerBookings` call Home already makes), showing the real category name and
+  last-booked date instead of a fabricated helper identity (no API gives a specific past
+  helper's name/photo without an extra lookup, so it's dropped rather than faked). Its button
+  now calls a `bookAgain()` handler that sets the real category via a new `categoryKeyForSlug()`
+  lookup in `serviceCategories.ts` (reverses the backend's `category_slug`, e.g.
+  `generator_repair`, back to the matching hand-authored category key, e.g. `Generator`, since
+  categories are keyed by label not slug) before navigating — so the job-details screen now
+  shows the correct tailored issue options for whatever was actually rebooked. The whole section
+  hides itself if the customer has no completed booking yet, same pattern as the active-booking
+  card above it.

@@ -65,8 +65,12 @@ export function BookingMap3D({ destination, you, accessToken, heightClassName = 
       container: containerRef.current,
       style: `https://api.maptiler.com/maps/streets-v2/style.json?key=${MAPTILER_KEY}`,
       center: [destination.longitude, destination.latitude],
-      zoom: 15,
-      pitch: 45,
+      zoom: 16,
+      // A steep pitch eats most of the vertical space in this short card
+      // showing sky/horizon instead of the ground the pins sit on — fine on
+      // a full-screen map, not here. Kept modest so the tilt still reads as
+      // "3D" without squeezing the actual markers into a thin strip.
+      pitch: 25,
       bearing: -10,
       attributionControl: { compact: true },
     });
@@ -142,7 +146,11 @@ export function BookingMap3D({ destination, you, accessToken, heightClassName = 
       [you.longitude, you.latitude],
       [destination.longitude, destination.latitude]
     );
-    map.fitBounds(bounds, { padding: 64, pitch: 45, duration: 900, maxZoom: 16 });
+    // Smaller padding + a capped pitch than the dramatic full-screen default
+    // — this card is only ~280-320px tall, so a large padding/steep pitch
+    // leaves little room for the actual pins, which is what sent the camera
+    // further out than it needed to and made the two dots hard to spot.
+    map.fitBounds(bounds, { padding: 40, pitch: 25, duration: 900, maxZoom: 17 });
 
     if (!accessToken) return;
     let cancelled = false;
