@@ -1,11 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { MapLibreMap, Marker, NavigationControl, LngLatBounds, type GeoJSONSource } from 'maplibre-gl';
+import { MapLibreMap, Marker, NavigationControl, LngLatBounds, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Navigation } from 'lucide-react';
 import { getRoute, type RouteResponse } from '@/lib/api';
 import type { MapPoint } from './BookingMapLeaflet';
 
 const MAPTILER_KEY = import.meta.env.VITE_MAPTILER_API_KEY;
+
+// Without this, MapLibre requests its background worker from a hardcoded
+// unbundled path (/assets/maplibre-gl-worker.mjs) that Vite never actually
+// emits — Vercel's SPA catch-all then serves index.html for that 404 instead
+// of a real 404, and the browser rejects it for the wrong MIME type. Pointing
+// it at the `?url` import makes Vite bundle the real worker file and gives
+// MapLibre its real, hashed, deployed path. Tile parsing happens in that
+// worker, so without this the map initializes (controls, attribution) but no
+// tile ever renders.
+setWorkerUrl(maplibreWorkerUrl);
 
 function pinEl(color: string) {
   const el = document.createElement('div');

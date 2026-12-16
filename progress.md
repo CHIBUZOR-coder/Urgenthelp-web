@@ -649,3 +649,24 @@ I saw 21,000." Two separate bugs, both fixed:
   elsewhere, but `ConversationThread.tsx`'s image bubble had no `onError` handling. Fixed: a
   failed photo now shows a clear "Photo unavailable" placeholder (tracked per message id) instead
   of a broken-image icon.
+
+## 13. Session 4 continued (2026-12-16) — 3D map: MapTiler key set up, real worker bug fixed
+
+- User signed up for a free MapTiler account (100k loads/month, no card) and created an API key
+  restricted to `urgenthelp-web.vercel.app` + `localhost` under Allowed HTTP Origins, then added
+  `VITE_MAPTILER_API_KEY` to Vercel's environment variables and redeployed.
+- **3D map still rendered blank** after that (zoom/compass controls and the MapTiler attribution
+  showed, but no tiles) — diagnosed from the user's own browser console:
+  `Failed to load module script: The server responded with a non-JavaScript MIME type of
+  "text/html"` / `Error: Worker failed to load` for `/assets/maplibre-gl-worker.mjs`. Root cause:
+  MapLibre GL's default worker URL assumes a bundler has emitted that file at a predictable path,
+  but Vite never discovered/bundled it (no static import referenced it), so the request 404'd —
+  and Vercel's SPA catch-all rewrite (`vercel.json`'s `/(.*) → /index.html`) served `index.html`
+  for that 404 instead of a real 404, which the browser then rejected for having the wrong MIME
+  type. Since tile parsing happens inside that worker, the map initialized (hence controls +
+  attribution) but could never render anything.
+- **Fixed** in `BookingMap3D.tsx`: `import maplibreWorkerUrl from
+  'maplibre-gl/dist/maplibre-gl-worker.mjs?url'` + `setWorkerUrl(maplibreWorkerUrl)` before the
+  map is constructed — Vite's `?url` suffix makes it actually bundle the real worker file with a
+  proper hashed path and gives MapLibre that real URL. Confirmed via a local build that
+  `dist/assets/maplibre-gl-worker-*.mjs` is now genuinely emitted (it wasn't before).
