@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Phone, Send, Image as ImageIcon, User as UserIcon } from 'lucide-react';
+import { ChevronLeft, Phone, Send, Image as ImageIcon, ImageOff, User as UserIcon } from 'lucide-react';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -34,6 +34,10 @@ export function ConversationThread() {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  // The backend's /storage media URLs are known to 404 intermittently (same
+  // issue as profile photos elsewhere) — track which image messages failed
+  // so they render a clear placeholder instead of a broken-image icon.
+  const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const latestMessageId = useRef<string | null>(null);
 
@@ -154,8 +158,17 @@ export function ConversationThread() {
             return (
               <div key={m.id} className={`max-w-[78%] ${mine ? 'self-end items-end' : 'self-start items-start'} flex flex-col`}>
                 <div className={`rounded-2xl px-4 py-2.5 text-sm ${mine ? 'bg-brand text-white rounded-br-md' : 'bg-panel-2 text-ink rounded-bl-md'}`}>
-                  {m.message_type === 'image' && m.media_url ? (
-                    <img src={m.media_url} alt="Shared photo" className="rounded-xl max-w-[220px]" />
+                  {m.message_type === 'image' && m.media_url && !brokenImages.has(m.id) ? (
+                    <img
+                      src={m.media_url}
+                      alt="Shared photo"
+                      className="rounded-xl max-w-[220px]"
+                      onError={() => setBrokenImages((prev) => new Set(prev).add(m.id))}
+                    />
+                  ) : m.message_type === 'image' ? (
+                    <span className={`flex items-center gap-2 text-sm ${mine ? 'text-white/80' : 'text-ink-faint'}`}>
+                      <ImageOff className="w-4 h-4 shrink-0" /> Photo unavailable
+                    </span>
                   ) : (
                     m.content
                   )}

@@ -632,3 +632,20 @@ I saw 21,000." Two separate bugs, both fixed:
 - **Greeting simplified to "Hi, {name}"** on both Home.tsx and HelperHome.tsx — replaces the
   time-of-day "Good morning/afternoon/evening" (Home.tsx) and the always-"Good morning"
   regardless of actual time (HelperHome.tsx, never varied by hour to begin with).
+
+## 12. Session 4 continued (2026-12-15) — chat feature live-verified, broken-photo fallback
+
+- **"Backend dev has added chat feature"** — this was already fully built earlier this session
+  (`Messages.tsx`/`HelperMessages.tsx` inboxes, shared `ConversationThread.tsx` for the actual
+  thread, all of `listConversations`/`getConversationHistory`/`sendTextMessage`/
+  `sendImageMessage`/`markMessagesRead` in `api.ts`) — nothing new to implement. Live-verified
+  the entire real round trip end-to-end with fresh test accounts (create booking → accept →
+  send text → reply → inbox listing → mark read → send image) against the real backend: zero
+  schema drift, every field matches exactly. Confirmed one real backend rule along the way:
+  messaging is gated on the booking being **accepted**, not just matched — attempting to message
+  earlier returns a clear `409 MESSAGING_CONVERSATION_UNAVAILABLE`, already surfaced correctly as
+  an error, and no screen in the app links to chat before that point anyway.
+- **Chat photos had no broken-image fallback** — same `/storage` 404 flakiness as profile photos
+  elsewhere, but `ConversationThread.tsx`'s image bubble had no `onError` handling. Fixed: a
+  failed photo now shows a clear "Photo unavailable" placeholder (tracked per message id) instead
+  of a broken-image icon.
