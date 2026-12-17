@@ -56,7 +56,7 @@ export function HelperJobInProgress() {
         <span className="w-11 h-11" />
         <span className="font-bold text-ink text-base">Job in progress</span>
         <button
-          onClick={() => navigate('/helper/messages')}
+          onClick={() => bookingId && navigate(`/helper/chat/${bookingId}`)}
           aria-label="Message"
           className="w-11 h-11 rounded-full bg-panel border border-line flex items-center justify-center text-ink"
         >
