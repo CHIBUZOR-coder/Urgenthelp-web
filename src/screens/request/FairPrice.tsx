@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { SprayCan, ListChecks, Clock, MapPin, Info, Minus, Plus } from 'lucide-react';
+import { ClipboardList, ListChecks, Clock, MapPin, Info, Minus, Plus } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import { createBooking, cancelBooking, ApiError } from '@/lib/api';
+import { getServiceCategory } from '@/data/serviceCategories';
 
-function StepHeader() {
+function StepHeader({ title }: { title: string }) {
   const navigate = useNavigate();
   return (
     <header className="flex items-center justify-between px-5 md:px-8 pt-4 pb-1">
@@ -19,7 +20,7 @@ function StepHeader() {
         ←
       </button>
       <div className="text-center">
-        <div className="font-display font-semibold text-[18px] tracking-[-0.0111em] text-ink">Home cleaning</div>
+        <div className="font-display font-semibold text-[18px] tracking-[-0.0111em] text-ink">{title}</div>
         <div className="text-xs text-ink-soft font-medium">Step 3 of 3</div>
       </div>
       <span className="w-11 h-11 shrink-0" />
@@ -27,22 +28,30 @@ function StepHeader() {
   );
 }
 
-const COVERS = [
-  { icon: SprayCan, text: 'Deep clean · 3 bedrooms · 2 bathrooms' },
-  { icon: ListChecks, text: 'Extras: inside fridge, windows' },
-  { icon: Clock, text: 'About 4 hours on Sat 4 Oct, 9:00 AM' },
-  { icon: MapPin, text: 'Lekki Phase 1 — no travel surcharge' },
-];
-
 const STEPS = [
-  { title: 'Up to 3 verified cleaners send offers', desc: 'Compare who responds and when.' },
+  { title: 'Up to 3 verified helpers send offers', desc: 'Compare who responds and when.' },
   { title: 'You compare and choose', desc: 'See ratings, reviews and arrival time side by side.' },
   { title: 'Pay safely', desc: 'We hold your money until you confirm the job is done.' },
 ];
 
 export function FairPrice() {
   const navigate = useNavigate();
-  const { bookingId, priceRange, offeredPrice, setOfferedPrice, lastBookingRequest, setBooking } = useBookingRequest();
+  const {
+    bookingId,
+    priceRange,
+    offeredPrice,
+    setOfferedPrice,
+    lastBookingRequest,
+    setBooking,
+    category,
+    issueId,
+    bedrooms,
+    bathrooms,
+    extras,
+    when,
+    selectedDate,
+    selectedTime,
+  } = useBookingRequest();
   const { accessToken } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +74,25 @@ export function FairPrice() {
   const selected = offeredPrice ?? recommended;
   const pct = maximum > minimum ? ((selected - minimum) / (maximum - minimum)) * 100 : 50;
   const step = Math.max(1, Math.round((maximum - minimum) / 100));
+
+  const categoryConfig = getServiceCategory(category);
+  const issue = categoryConfig.issueOptions.find((o) => o.id === issueId) ?? categoryConfig.issueOptions[0];
+  const roomsText = categoryConfig.hasRoomCounts
+    ? ` · ${bedrooms} bedroom${bedrooms === '1' ? '' : 's'} · ${bathrooms} bathroom${bathrooms === 1 ? '' : 's'}`
+    : '';
+  const durationHours = lastBookingRequest?.duration_hours ?? issue?.durationHours ?? 2;
+  const covers = [
+    { icon: ClipboardList, text: `${issue?.name ?? categoryConfig.headerTitle}${roomsText}` },
+    ...(extras.length > 0 ? [{ icon: ListChecks, text: `Extras: ${extras.join(', ')}` }] : []),
+    {
+      icon: Clock,
+      text:
+        when === 'asap'
+          ? 'As soon as possible'
+          : `About ${durationHours} hour${durationHours === 1 ? '' : 's'} on ${selectedDate}, ${selectedTime}`,
+    },
+    { icon: MapPin, text: lastBookingRequest?.address ?? 'Your saved address' },
+  ];
 
   function adjust(delta: number) {
     setOfferedPrice(Math.min(maximum, Math.max(minimum, selected + delta)));
@@ -99,7 +127,7 @@ export function FairPrice() {
 
   return (
     <FlowScreenShell>
-      <StepHeader />
+      <StepHeader title={categoryConfig.headerTitle} />
       <div className="px-5 md:px-8 pt-4 flex-1 flex flex-col">
         <div className="flex gap-1.5">
           <span className="flex-1 h-1 rounded-pill bg-brand" />
@@ -133,8 +161,8 @@ export function FairPrice() {
             </button>
           </div>
           <p className="text-ink-soft text-sm mt-2 max-w-xs">
-            Fair range for this job: ₦{minimum.toLocaleString()} – ₦{maximum.toLocaleString()}. Most deep cleans
-            like yours in Lekki cost about ₦{recommended.toLocaleString()}.
+            Fair range for this job: ₦{minimum.toLocaleString()} – ₦{maximum.toLocaleString()}. Most jobs like this
+            cost about ₦{recommended.toLocaleString()}.
           </p>
         </div>
 
@@ -159,7 +187,7 @@ export function FairPrice() {
         <div className="bg-panel border border-line rounded-card-lg p-4 mt-6">
           <h2 className="font-display font-semibold text-lg text-ink">What this price covers</h2>
           <div className="flex flex-col gap-3 mt-3">
-            {COVERS.map((c) => (
+            {covers.map((c) => (
               <div key={c.text} className="flex items-center gap-2.5">
                 <c.icon className="w-[18px] h-[18px] text-ink-soft shrink-0" />
                 <span className="text-ink text-sm">{c.text}</span>
@@ -187,7 +215,7 @@ export function FairPrice() {
 
         <div className="flex items-center gap-1.5 mt-4 text-ink-soft text-xs">
           <Info className="w-4 h-4 shrink-0" />
-          Based on 1,240 similar jobs in Lagos this year.
+          This range is set from real recent prices for this kind of job.
         </div>
 
         {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
