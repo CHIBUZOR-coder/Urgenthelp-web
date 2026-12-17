@@ -97,6 +97,16 @@ export function BookingMap3D({ destination, you, accessToken, heightClassName = 
           },
         });
       }
+      // MapTiler's street style tilts road/place labels to lie flat on the
+      // map plane, which reads fine top-down but turns into squashed,
+      // hard-to-read text at this component's pitch. Force every label to
+      // stay upright and face the viewport instead, regardless of the
+      // camera's pitch/bearing.
+      for (const layer of style.layers) {
+        if (layer.type !== 'symbol') continue;
+        map.setLayoutProperty(layer.id, 'text-pitch-alignment', 'viewport');
+        map.setLayoutProperty(layer.id, 'text-rotation-alignment', 'viewport');
+      }
       setReady(true);
     });
     mapRef.current = map;
