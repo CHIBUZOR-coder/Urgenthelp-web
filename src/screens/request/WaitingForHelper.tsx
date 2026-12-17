@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Clock3, RefreshCw } from 'lucide-react';
+import { ChevronLeft, Clock3, RefreshCw, Handshake } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useBookingRequest } from '@/context/BookingRequestContext';
-import { getBooking, ApiError, type BookingResponse } from '@/lib/api';
+import {
+  getBooking,
+  acceptCounterOffer,
+  declineCounterOffer,
+  ApiError,
+  type BookingResponse,
+  type BookingOfferSummary,
+} from '@/lib/api';
 
 export function WaitingForHelper() {
   const navigate = useNavigate();
@@ -16,6 +23,9 @@ export function WaitingForHelper() {
   const [persistentError, setPersistentError] = useState<string | null>(null);
   const [cancelled, setCancelled] = useState(false);
   const [pollPaused, setPollPaused] = useState(false);
+  const [counterOffer, setCounterOffer] = useState<BookingOfferSummary | null>(null);
+  const [acting, setActing] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const failures = useRef(0);
   const inFlight = useRef(false);
   const stopped = useRef(false);
@@ -41,6 +51,17 @@ export function WaitingForHelper() {
         booking.offers.some(
           (offer) => offer.status === 'accepted' && (!booking.helper_id || offer.helper_id === booking.helper_id)
         );
+      // The chosen helper's offer, once they respond — their counter moves
+      // it to 'countered', never 'pending', which previously made this
+      // screen read "no pending offer" as "nobody's available" and bounce
+      // the customer to /request/no-helpers while a real counter was
+      // sitting there waiting on them.
+      const liveOffer = Array.isArray(booking.offers)
+        ? booking.offers.find((offer) => offer.helper_id === selectedHelper?.helper_id) ?? booking.offers[0]
+        : undefined;
+      const hasActionableOffer =
+        Array.isArray(booking.offers) &&
+        booking.offers.some((offer) => offer.status === 'pending' || offer.status === 'countered');
 
       if (booking.status === 'cancelled' || booking.status === 'disputed') {
         stopped.current = true;
@@ -61,8 +82,12 @@ export function WaitingForHelper() {
         stopAndNavigate('/request/job-done');
         return;
       }
-      if ((booking.status === 'matched' || booking.status === 'requested') &&
-        (!Array.isArray(booking.offers) || !booking.offers.some((offer) => offer.status === 'pending'))) {
+      if (liveOffer?.status === 'countered' && liveOffer.proposed_price != null) {
+        setCounterOffer(liveOffer);
+      } else {
+        setCounterOffer(null);
+      }
+      if ((booking.status === 'matched' || booking.status === 'requested') && !hasActionableOffer) {
         stopAndNavigate('/request/no-helpers');
       }
     } catch (err) {
@@ -75,7 +100,7 @@ export function WaitingForHelper() {
     } finally {
       inFlight.current = false;
     }
-  }, [accessToken, bookingId, stopAndNavigate]);
+  }, [accessToken, bookingId, selectedHelper?.helper_id, stopAndNavigate]);
 
   useEffect(() => {
     stopped.current = false;
@@ -98,6 +123,41 @@ export function WaitingForHelper() {
     failures.current = 0;
     setPersistentError(null);
     setPollPaused(false);
+  }
+
+  async function acceptCounter() {
+    if (!accessToken || !bookingId || !counterOffer || acting) return;
+    setActionError(null);
+    setActing(true);
+    try {
+      const result = await acceptCounterOffer(bookingId, counterOffer.id, accessToken);
+      if (['accepted', 'en_route', 'in_progress'].includes(result.status)) {
+        stopAndNavigate(`/request/tracking/${bookingId}`);
+      } else {
+        setActionError('Could not confirm this offer. Please try again.');
+        setActing(false);
+      }
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Could not accept this offer. Please try again.');
+      setActing(false);
+    }
+  }
+
+  async function declineCounter() {
+    if (!accessToken || !bookingId || !counterOffer || acting) return;
+    setActionError(null);
+    setActing(true);
+    try {
+      await declineCounterOffer(bookingId, counterOffer.id, accessToken);
+      // Booking reverts to 'requested' if no other offers remain (per the
+      // endpoint's own description) — the next poll tick picks up whatever
+      // the booking's real state is from here, same as Offers.tsx.
+      setCounterOffer(null);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Could not decline this offer. Please try again.');
+    } finally {
+      setActing(false);
+    }
   }
 
   if (!bookingId || !accessToken) return null;
@@ -138,15 +198,42 @@ export function WaitingForHelper() {
           {persistentError ? <RefreshCw className="w-6 h-6 text-brand" /> : <Clock3 className="w-6 h-6 text-brand" />}
         </div>
         <h1 className="font-display font-semibold text-[26px] leading-[30px] text-ink mt-4">
-          Waiting for {helperFirst}
+          {counterOffer ? `${helperFirst} proposed a new price` : `Waiting for ${helperFirst}`}
         </h1>
         <p className="text-ink-soft text-base mt-2 max-w-xs">
-          An offer was sent. We'll only move forward after {helperFirst} accepts.
+          {counterOffer
+            ? "Accept to confirm the job at this price, or decline and we'll keep looking."
+            : `An offer was sent. We'll only move forward after ${helperFirst} accepts.`}
         </p>
         {persistentError ? (
           <div className="mt-6 w-full">
             <p aria-live="polite" className="text-red-600 text-sm">{persistentError}</p>
             <button onClick={retry} className="btn btn-primary w-full mt-3">Retry</button>
+          </div>
+        ) : counterOffer ? (
+          <div className="mt-6 w-full bg-panel border-2 border-ai rounded-card-lg p-4 text-left">
+            <span className="inline-flex items-center gap-1 bg-ai/10 text-ai text-xs font-medium px-2 h-6 rounded-full mb-3">
+              <Handshake className="w-3.5 h-3.5" />
+              Countered your offer
+            </span>
+            <div className="font-display font-semibold text-2xl text-ink">
+              ₦{counterOffer.proposed_price!.toLocaleString()}
+            </div>
+            <button
+              onClick={acceptCounter}
+              disabled={acting}
+              className="h-11 px-[18px] rounded-full bg-ai text-white text-sm font-bold disabled:opacity-60 w-full mt-3"
+            >
+              {acting ? 'Accepting…' : `Accept ₦${counterOffer.proposed_price!.toLocaleString()}`}
+            </button>
+            <button
+              onClick={declineCounter}
+              disabled={acting}
+              className="text-danger font-semibold text-sm mt-2 w-full disabled:opacity-60"
+            >
+              Decline
+            </button>
+            {actionError && <p aria-live="polite" className="text-red-600 text-xs mt-2">{actionError}</p>}
           </div>
         ) : (
           <div className="mt-6 flex items-center gap-2 text-ink-soft text-sm">
