@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MapLibreMap, Marker, NavigationControl, LngLatBounds, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
+import { MapLibreMap, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Navigation } from 'lucide-react';
@@ -28,6 +28,16 @@ function pinEl(color: string) {
     <circle cx="12" cy="12" r="4.5" fill="white"/>
   </svg>`;
   return el;
+}
+
+function haversineKm(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) {
+  const R = 6371;
+  const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
+  const dLng = ((b.longitude - a.longitude) * Math.PI) / 180;
+  const lat1 = (a.latitude * Math.PI) / 180;
+  const lat2 = (b.latitude * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
 }
 
 function formatEta(seconds: number) {
@@ -152,18 +162,19 @@ export function BookingMap3D({ destination, you, accessToken, heightClassName = 
       youMarkerRef.current.setLngLat([you.longitude, you.latitude]);
     }
 
-    const bounds = new LngLatBounds(
-      [you.longitude, you.latitude],
-      [destination.longitude, destination.latitude]
-    );
-    // Smaller padding than the dramatic full-screen default — this card is
-    // only ~280-320px tall, so a large padding leaves little room for the
-    // actual pins. Deliberately NOT passing `pitch` here: asking fitBounds
-    // to solve camera position *and* perspective together for a small,
-    // nearby box is what sent the camera zooming out to fit the entire
-    // world instead of the two pins — the map's pitch is already set at
-    // creation and stays there on its own without being re-specified.
-    map.fitBounds(bounds, { padding: 40, duration: 900, maxZoom: 17 });
+    // fitBounds's own camera-solving math (which factors in this map's
+    // pitch) was sending the camera to a near-zero, whole-world zoom for a
+    // tiny two-pin box instead of framing it tightly — removing `pitch`
+    // from its options didn't resolve it either. Rather than keep chasing
+    // that black box, frame the two pins ourselves: center on their
+    // midpoint and pick a zoom from the real straight-line distance between
+    // them, same idea fitBounds is supposed to do, just without whatever
+    // edge case was breaking it.
+    const midLng = (you.longitude + destination.longitude) / 2;
+    const midLat = (you.latitude + destination.latitude) / 2;
+    const km = haversineKm(you, destination);
+    const zoom = km < 0.5 ? 16 : km < 2 ? 15 : km < 5 ? 14 : km < 15 ? 12.5 : km < 50 ? 10 : 7;
+    map.easeTo({ center: [midLng, midLat], zoom, duration: 900 });
 
     if (!accessToken) return;
     let cancelled = false;
