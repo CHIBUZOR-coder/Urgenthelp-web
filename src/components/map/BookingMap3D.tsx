@@ -156,11 +156,14 @@ export function BookingMap3D({ destination, you, accessToken, heightClassName = 
       [you.longitude, you.latitude],
       [destination.longitude, destination.latitude]
     );
-    // Smaller padding + a capped pitch than the dramatic full-screen default
-    // — this card is only ~280-320px tall, so a large padding/steep pitch
-    // leaves little room for the actual pins, which is what sent the camera
-    // further out than it needed to and made the two dots hard to spot.
-    map.fitBounds(bounds, { padding: 40, pitch: 25, duration: 900, maxZoom: 17 });
+    // Smaller padding than the dramatic full-screen default — this card is
+    // only ~280-320px tall, so a large padding leaves little room for the
+    // actual pins. Deliberately NOT passing `pitch` here: asking fitBounds
+    // to solve camera position *and* perspective together for a small,
+    // nearby box is what sent the camera zooming out to fit the entire
+    // world instead of the two pins — the map's pitch is already set at
+    // creation and stays there on its own without being re-specified.
+    map.fitBounds(bounds, { padding: 40, duration: 900, maxZoom: 17 });
 
     if (!accessToken) return;
     let cancelled = false;
