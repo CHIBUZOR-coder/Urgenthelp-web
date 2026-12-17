@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, ChevronRight, MessageCircle, ArrowRight } from 'lucide-react';
+import { MapPin, ChevronRight, MessageCircle, ArrowRight, XCircle, X } from 'lucide-react';
 import { AppShell, HELPER_NAV_ITEMS, RoleTag } from '@/components/shell/AppShell';
 import { JobAlertBell } from '@/components/helper/JobAlertBell';
 import { UserAvatar } from '@/components/UserAvatar';
@@ -24,7 +24,7 @@ export function HelperHome() {
     (profile?.latitude != null && profile?.longitude != null ? 'Location captured' : '');
   const [toggling, setToggling] = useState(false);
   const [toggleError, setToggleError] = useState<string | null>(null);
-  const { pendingJob, error: pendingJobError } = useHelperPendingJob();
+  const { pendingJob, error: pendingJobError, declinedOffer, dismissDeclinedOffer } = useHelperPendingJob();
 
   // The toggle is local-only state by default (HelperJobContext) — sync it to
   // the backend's real is_available on mount so it doesn't lie about status
@@ -111,6 +111,29 @@ export function HelperHome() {
           <p aria-live="polite" className="text-red-600 text-sm mt-2">
             {pendingJobError}
           </p>
+        )}
+
+        {declinedOffer && (
+          <div className="bg-panel border border-line rounded-card-lg p-4 flex items-start gap-3 mt-4">
+            <span className="w-9 h-9 rounded-full bg-red-50 flex items-center justify-center text-danger shrink-0">
+              <XCircle className="w-[18px] h-[18px]" />
+            </span>
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-ink text-sm">Offer declined</div>
+              <div className="text-ink-soft text-sm mt-0.5">
+                The customer declined your ₦{declinedOffer.proposedPrice.toLocaleString()} offer
+                {declinedOffer.categoryName ? ` for ${declinedOffer.categoryName}` : ''}.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={dismissDeclinedOffer}
+              aria-label="Dismiss"
+              className="text-ink-faint shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         )}
 
         <div className="mt-4 bg-brand rounded-card-lg p-5">

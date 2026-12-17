@@ -1,7 +1,15 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { getHelperBookings, ApiError, type BookingResponse } from '@/lib/api';
+import { getHelperBookings, getBooking, ApiError, type BookingResponse } from '@/lib/api';
 import { notify } from '@/lib/notify';
+import { getOutstandingCounterOffer, clearOutstandingCounterOffer } from '@/lib/outstandingCounterOffer';
+
+export interface DeclinedOfferInfo {
+  bookingId: string;
+  proposedPrice: number;
+  categoryName: string | null;
+  address: string;
+}
 
 interface HelperPendingJobContextValue {
   pendingJob: BookingResponse | null;
@@ -16,6 +24,12 @@ interface HelperPendingJobContextValue {
   // one replacing a just-seen one — lights the badge again on its own.
   seen: boolean;
   markSeen: () => void;
+  // A counter-offer the helper sent that the customer has since declined,
+  // discovered after the helper navigated away from HelperJobRequest.tsx
+  // (that screen's own polling only catches it while still on-screen).
+  // Null once dismissed or once nothing is outstanding.
+  declinedOffer: DeclinedOfferInfo | null;
+  dismissDeclinedOffer: () => void;
 }
 
 const HelperPendingJobContext = createContext<HelperPendingJobContextValue | null>(null);
@@ -25,11 +39,12 @@ const HelperPendingJobContext = createContext<HelperPendingJobContextValue | nul
 // seconds no matter which screen the helper is currently on, without
 // needing a reload and without each screen firing its own duplicate poll.
 export function HelperPendingJobProvider({ children }: { children: ReactNode }) {
-  const { accessToken } = useAuth();
+  const { accessToken, profile } = useAuth();
   const [pendingJob, setPendingJob] = useState<BookingResponse | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [seenJobId, setSeenJobId] = useState<string | null>(null);
+  const [declinedOffer, setDeclinedOffer] = useState<DeclinedOfferInfo | null>(null);
   const inFlight = useRef(false);
   const lastNotifiedId = useRef<string | null>(null);
 
@@ -66,6 +81,43 @@ export function HelperPendingJobProvider({ children }: { children: ReactNode }) 
       } finally {
         inFlight.current = false;
       }
+
+      // Separate from the job-alert check above: a counter-offer the
+      // customer has since declined isn't a "new job" and doesn't show up
+      // in getHelperBookings at all once declined (the booking's helper_id
+      // reverts to null, dropping it out of this helper's own bookings list
+      // entirely — confirmed live) — so track the specific booking id from
+      // the moment the counter was sent and poll it directly instead.
+      const outstanding = getOutstandingCounterOffer();
+      if (outstanding && accessToken && profile?.id) {
+        try {
+          const b = await getBooking(outstanding.bookingId, accessToken);
+          const myOffer = b.offers.find((o) => o.helper_id === profile.id);
+          if (myOffer && ['declined', 'superseded', 'expired'].includes(myOffer.status)) {
+            clearOutstandingCounterOffer();
+            if (!active) return;
+            setDeclinedOffer({
+              bookingId: outstanding.bookingId,
+              proposedPrice: outstanding.proposedPrice,
+              categoryName: outstanding.categoryName,
+              address: outstanding.address,
+            });
+            void notify('Offer declined', {
+              body: `The customer declined your ₦${outstanding.proposedPrice.toLocaleString()} offer${
+                outstanding.categoryName ? ` for ${outstanding.categoryName}` : ''
+              }.`,
+              tag: `offer-declined-${outstanding.bookingId}`,
+            });
+          } else if (!myOffer || myOffer.status === 'accepted') {
+            // Resolved in their favor, or the offer's gone — nothing to
+            // notify, just stop tracking it.
+            clearOutstandingCounterOffer();
+          }
+          // else still 'pending'/'countered' — keep waiting, try again next tick.
+        } catch {
+          // Transient fetch error — leave the record in place and retry.
+        }
+      }
     }
 
     void refresh();
@@ -77,13 +129,16 @@ export function HelperPendingJobProvider({ children }: { children: ReactNode }) 
       active = false;
       window.clearInterval(timer);
     };
-  }, [accessToken]);
+  }, [accessToken, profile?.id]);
 
   const seen = pendingJob == null || seenJobId === pendingJob.id;
   const markSeen = () => setSeenJobId(pendingJob?.id ?? null);
+  const dismissDeclinedOffer = () => setDeclinedOffer(null);
 
   return (
-    <HelperPendingJobContext.Provider value={{ pendingJob, pendingCount, error, seen, markSeen }}>
+    <HelperPendingJobContext.Provider
+      value={{ pendingJob, pendingCount, error, seen, markSeen, declinedOffer, dismissDeclinedOffer }}
+    >
       {children}
     </HelperPendingJobContext.Provider>
   );

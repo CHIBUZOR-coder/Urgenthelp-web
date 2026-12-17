@@ -14,6 +14,7 @@ import {
   ApiError,
   type BookingResponse,
 } from '@/lib/api';
+import { setOutstandingCounterOffer, clearOutstandingCounterOffer } from '@/lib/outstandingCounterOffer';
 
 const ACTIVE_HELPER_STATUSES = ['en_route', 'in_progress'] as const;
 
@@ -86,8 +87,11 @@ export function HelperJobRequest() {
           // helper's own offer moving to a final state.
           if (counterSent) {
             const myOffer = b.offers.find((o) => o.helper_id === profile?.id);
-            if (myOffer?.status === 'accepted') navigate(`/helper/job-won/${bookingId}`);
-            else if (myOffer && ['declined', 'superseded', 'expired'].includes(myOffer.status)) {
+            if (myOffer?.status === 'accepted') {
+              clearOutstandingCounterOffer();
+              navigate(`/helper/job-won/${bookingId}`);
+            } else if (myOffer && ['declined', 'superseded', 'expired'].includes(myOffer.status)) {
+              clearOutstandingCounterOffer();
               navigate('/helper/not-chosen');
             }
           }
@@ -176,6 +180,15 @@ export function HelperJobRequest() {
       await counterOffer(bookingId, price, accessToken);
       setCountering(false);
       setCounterSent(true);
+      // Covers the case where the helper navigates away (Close, Back, or
+      // just closing the app) before the customer responds — this screen's
+      // own polling above only catches a decline while still mounted.
+      setOutstandingCounterOffer({
+        bookingId,
+        proposedPrice: price,
+        categoryName: booking?.category_name ?? null,
+        address: booking?.address ?? '',
+      });
     } catch (err) {
       // Confirmed live: counter-offer requires the same verified payout
       // account as accept does — not obvious from the endpoint's own
