@@ -6,7 +6,7 @@ import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
-import { getCategories, updateHelperMe, ApiError, type Category } from '@/lib/api';
+import { getCategories, getHelperMe, updateHelperMe, ApiError, type Category } from '@/lib/api';
 
 const ICONS: { match: RegExp; icon: typeof Sparkles }[] = [
   { match: /clean/i, icon: Sparkles },
@@ -24,17 +24,33 @@ function iconFor(category: Category) {
 export function HelperServices() {
   const navigate = useNavigate();
   const { categories: selected, toggleCategory } = useHelperJob();
-  const { accessToken } = useAuth();
+  const { accessToken, profile } = useAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A profile with an address already on it means this is an edit of an
+  // existing helper account (reached via Profile > Services), not first-time
+  // onboarding — same signal HelperAreaHours.tsx uses for the same reason.
+  const [isEditingExisting] = useState(() => Boolean(profile?.address));
 
   useEffect(() => {
     let cancelled = false;
-    getCategories()
-      .then((cats) => {
-        if (!cancelled) setCategories(cats.filter((c) => c.is_active));
+    Promise.all([getCategories(), isEditingExisting && accessToken ? getHelperMe(accessToken) : null])
+      .then(([cats, helper]) => {
+        if (cancelled) return;
+        const activeCats = cats.filter((c) => c.is_active);
+        setCategories(activeCats);
+        // HelperJobContext is onboarding-wizard state, kept only in memory —
+        // a returning helper who reloaded or logged in fresh has none of it,
+        // so this screen would otherwise show nothing picked instead of what
+        // they actually offer today.
+        if (helper) {
+          const savedIds = new Set(helper.categories.map((c) => c.id));
+          activeCats.forEach((c) => {
+            if (savedIds.has(c.id) && !selected.some((s) => s.id === c.id)) toggleCategory(c);
+          });
+        }
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof ApiError ? err.message : 'Could not load services. Please try again.');
@@ -45,6 +61,8 @@ export function HelperServices() {
     return () => {
       cancelled = true;
     };
+    // Intentionally only runs once on mount to seed from the backend.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function continueToNext() {
@@ -53,7 +71,8 @@ export function HelperServices() {
     setSaving(true);
     try {
       await updateHelperMe({ category_ids: selected.map((c) => c.id) }, accessToken);
-      navigate('/helper/area-hours');
+      if (isEditingExisting) navigate(-1);
+      else navigate('/helper/area-hours');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save your services. Please try again.');
     } finally {
@@ -63,7 +82,12 @@ export function HelperServices() {
 
   return (
     <FlowScreenShell>
-      <FlowHeader title="Your services" step={1} totalSteps={5} />
+      <FlowHeader
+        title="Your services"
+        step={isEditingExisting ? undefined : 1}
+        totalSteps={isEditingExisting ? undefined : 5}
+        hideForward={isEditingExisting}
+      />
       <div className="px-5 md:px-8 pt-4 flex-1 flex flex-col">
         <h2 className="font-display font-semibold text-lg text-ink">What do you offer?</h2>
         <p className="text-ink-soft text-sm mt-1">Pick as many as you like — you can change this anytime.</p>
@@ -104,6 +128,8 @@ export function HelperServices() {
               <>
                 <Spinner className="w-4 h-4" /> Saving…
               </>
+            ) : isEditingExisting ? (
+              'Save'
             ) : (
               'Continue'
             )}
