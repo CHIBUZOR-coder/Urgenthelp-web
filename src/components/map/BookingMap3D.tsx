@@ -84,7 +84,10 @@ export function BookingMap3D({ destination, you, accessToken, heightClassName = 
       bearing: -10,
       attributionControl: { compact: true },
     });
-    map.addControl(new NavigationControl({ visualizePitch: true }), 'top-left');
+    // top-left is where both Tracking.tsx and HelperNavigate.tsx place their
+    // own back button, and top-right their call button — bottom-right is the
+    // only corner neither screen's chrome already occupies.
+    map.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
     map.on('load', () => {
       // MapTiler's own styles ship an OpenMapTiles vector source that
       // already includes building footprints with height data — add a 3D
