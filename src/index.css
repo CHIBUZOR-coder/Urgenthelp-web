@@ -73,6 +73,26 @@ input[type='range'].fair-price-slider::-moz-range-thumb {
    map only. */
 .leaflet-container img { max-width: none !important; }
 
+/* Tailwind's preflight strips <button> border/background/appearance, which
+   MapLibre's own CSS relies on to draw its zoom/compass control as one
+   cohesive grouped pill (shared borders between the +/- buttons, consistent
+   rounding on the group). Restore what preflight removed, scoped to
+   MapLibre's controls only. */
+.maplibregl-ctrl-group { background-color: #fff; border-radius: 4px; box-shadow: 0 0 0 2px rgba(0,0,0,0.1); }
+.maplibregl-ctrl-group button {
+  width: 29px;
+  height: 29px;
+  display: block;
+  padding: 0;
+  outline: none;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  box-sizing: border-box;
+}
+.maplibregl-ctrl-group button + button { border-top: 1px solid #ddd; }
+.maplibregl-ctrl-group button:focus-visible { outline: 2px solid #1E4BB8; outline-offset: -2px; border-radius: 0; }
+
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: rgba(22,24,29,0.15); border-radius: 8px; }
 
