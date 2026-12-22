@@ -13,17 +13,23 @@ import {
   type InitiatePaymentResponse,
   type PaymentDetailResponse,
 } from '@/lib/api';
+import { extractPaystackAccessCode, resumePaystackTransaction } from '@/lib/paystack';
 
 type CheckoutDetails = Pick<
   InitiatePaymentResponse,
-  'provider' | 'authorization_url' | 'amount_ngn' | 'customer_fee_ngn' | 'total_charged_ngn'
+  'provider' | 'authorization_url' | 'access_code' | 'amount_ngn' | 'customer_fee_ngn' | 'total_charged_ngn'
 >;
 
+function isMockCheckoutUrl(url: string | null | undefined): boolean {
+  return Boolean(url && url.includes('/mock/'));
+}
+
 function checkoutDetails(payment: PaymentDetailResponse): CheckoutDetails | null {
-  if (!payment.authorization_url) return null;
+  if (!payment.authorization_url || isMockCheckoutUrl(payment.authorization_url)) return null;
   return {
     provider: payment.provider,
     authorization_url: payment.authorization_url,
+    access_code: extractPaystackAccessCode(payment.authorization_url),
     amount_ngn: payment.amount_kobo / 100,
     customer_fee_ngn: payment.customer_fee_kobo / 100,
     total_charged_ngn: payment.total_charged_kobo / 100,
@@ -54,6 +60,7 @@ export function ReviewAndPay() {
   const bookingId = routeBookingId ?? contextBookingId;
   const { accessToken } = useAuth();
   const [paying, setPaying] = useState(false);
+  const [openingPopup, setOpeningPopup] = useState(false);
   const [checkout, setCheckout] = useState<CheckoutDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusOnlyRetry, setStatusOnlyRetry] = useState(false);
@@ -71,22 +78,36 @@ export function ReviewAndPay() {
     setError(null);
     setStatusOnlyRetry(false);
     try {
+      let existingPayment: PaymentDetailResponse | null = null;
+      try {
+        const existing = await getBookingPaymentSummary(bookingId, accessToken);
+        existingPayment = existing.payment;
+        if (existingPayment.status === 'paid') {
+          navigate(`/request/payment-return/${encodeURIComponent(bookingId)}`);
+          return;
+        }
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 404) throw err;
+      }
+
       const booking = await getBooking(bookingId, accessToken);
       // Product decision, not a backend limit — the API itself allows payment
       // as soon as 'accepted' (once agreed_price is set). We only surface the
       // option once the helper has actually started the job, so the customer
       // isn't asked to pay before work has visibly begun.
       if (booking.status !== 'in_progress') {
-        throw new ApiError(409, 'NOT_ELIGIBLE', "You can pay once your helper has started the job.");
-      }
-      try {
-        const existing = await getBookingPaymentSummary(bookingId, accessToken);
-        if (existing.payment.status === 'paid') {
-          navigate(`/request/payment-return/${encodeURIComponent(bookingId)}`);
-          return;
+        if (booking.status === 'completed') {
+          throw new ApiError(409, 'NOT_ELIGIBLE', 'This booking is already completed.');
         }
-        if (existing.payment.status === 'pending') {
-          const pendingCheckout = checkoutDetails(existing.payment);
+        if (booking.status === 'cancelled' || booking.status === 'disputed') {
+          throw new ApiError(409, 'NOT_ELIGIBLE', `Payment is not available for a ${booking.status} booking.`);
+        }
+        throw new ApiError(409, 'NOT_ELIGIBLE', 'You can pay once your helper has started the job.');
+      }
+
+      if (existingPayment?.status === 'pending') {
+        if (!isMockCheckoutUrl(existingPayment.authorization_url)) {
+          const pendingCheckout = checkoutDetails(existingPayment);
           if (!pendingCheckout) {
             setStatusOnlyRetry(true);
             setError('Payment is pending, but no provider checkout URL is available. Refresh the status or contact support.');
@@ -96,11 +117,9 @@ export function ReviewAndPay() {
           setCheckout(pendingCheckout);
           return;
         }
-        if (existing.payment.status === 'refunded') {
-          throw new ApiError(409, 'PAYMENT_REFUNDED', 'This payment was refunded. Contact support before trying again.');
-        }
-      } catch (err) {
-        if (!(err instanceof ApiError) || err.status !== 404) throw err;
+      }
+      if (existingPayment?.status === 'refunded') {
+        throw new ApiError(409, 'PAYMENT_REFUNDED', 'This payment was refunded. Contact support before trying again.');
       }
 
       const response = await initiatePayment(bookingId, accessToken);
@@ -122,6 +141,35 @@ export function ReviewAndPay() {
       setPaying(false);
     }
   }
+
+  async function openPaystackPopup() {
+    if (!bookingId || !checkout?.access_code) return;
+    setOpeningPopup(true);
+    setError(null);
+    try {
+      await resumePaystackTransaction(checkout.access_code, {
+        onSuccess: () => {
+          navigate(`/request/payment-return/${encodeURIComponent(bookingId)}`);
+        },
+        onCancel: () => {
+          setOpeningPopup(false);
+          setError('Payment was cancelled. You can try again whenever you are ready.');
+        },
+        onError: (err) => {
+          setOpeningPopup(false);
+          setError(err.message || 'Could not complete Paystack checkout. Please try again.');
+        },
+      });
+    } catch (err) {
+      setOpeningPopup(false);
+      setError(err instanceof Error ? err.message : 'Could not load Paystack checkout.');
+    }
+  }
+
+  const canUseEmbeddedPopup =
+    Boolean(checkout?.access_code) &&
+    checkout?.provider === 'paystack' &&
+    !isMockCheckoutUrl(checkout.authorization_url);
 
   return (
     <FlowScreenShell>
@@ -195,10 +243,32 @@ export function ReviewAndPay() {
             </div>
           )}
           {checkout ? (
-            <a href={checkout.authorization_url} className="btn btn-primary w-full gap-2">
-              <Lock className="w-[18px] h-[18px]" />
-              Continue to {checkout.provider}
-            </a>
+            canUseEmbeddedPopup ? (
+              <div className="w-full flex flex-col items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={openPaystackPopup}
+                  disabled={openingPopup}
+                  className="btn btn-primary w-full disabled:opacity-60 gap-2"
+                >
+                  {openingPopup ? <Spinner className="w-[18px] h-[18px]" /> : <Lock className="w-[18px] h-[18px]" />}
+                  {openingPopup ? 'Opening secure checkout…' : `Pay ₦${checkout.total_charged_ngn.toLocaleString()} securely`}
+                </button>
+                <a
+                  href={checkout.authorization_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-ink-soft hover:text-ink underline underline-offset-2"
+                >
+                  Popup not responding? Open Paystack in a new tab
+                </a>
+              </div>
+            ) : (
+              <a href={checkout.authorization_url} className="btn btn-primary w-full gap-2">
+                <Lock className="w-[18px] h-[18px]" />
+                Continue to {checkout.provider}
+              </a>
+            )
           ) : (
             <button onClick={startCheckout} disabled={paying} className="btn btn-primary w-full disabled:opacity-60 gap-2">
               {paying ? <Spinner className="w-[18px] h-[18px]" /> : <Lock className="w-[18px] h-[18px]" />}

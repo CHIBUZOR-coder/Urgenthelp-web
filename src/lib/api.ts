@@ -559,6 +559,11 @@ export interface InitiatePaymentResponse {
   currency: string;
   status: PaymentStatus;
   authorization_url: string;
+  // Paystack's own checkout-session handle — lets the embedded Popup resume
+  // the same transaction instead of redirecting to a hosted page. Null for
+  // other providers or the mock checkout URL used before OSRM/Paystack keys
+  // are configured.
+  access_code?: string | null;
   amount_kobo: number;
   customer_fee_kobo: number;
   total_charged_kobo: number;
