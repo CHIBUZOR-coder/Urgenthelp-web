@@ -37,8 +37,17 @@ export function HelperNavigate() {
     enRouteFired.current = true;
     markBookingEnRoute(bookingId, accessToken)
       .then(setBooking)
-      .catch(() =>
-        getBooking(bookingId, accessToken)
+      .catch((enRouteErr) => {
+        // Live backend now requires escrow payment before a helper can go
+        // en-route (confirmed 2026-12-22: 402 here until the customer pays).
+        // HelperJobWon already gates "Navigate there" on that, so reaching
+        // this screen before payment should be rare, but bounce back there
+        // instead of showing a raw/misleading error if it happens anyway.
+        if (enRouteErr instanceof ApiError && enRouteErr.status === 402) {
+          navigate(`/helper/job-won/${encodeURIComponent(bookingId)}`, { replace: true });
+          return;
+        }
+        return getBooking(bookingId, accessToken)
           .then(setBooking)
           .catch((err) => {
             setError(
@@ -46,9 +55,9 @@ export function HelperNavigate() {
                 ? 'This job is no longer available — it may have been cancelled.'
                 : 'Could not load this job. Please try again.'
             );
-          })
-      );
-  }, [accessToken, bookingId]);
+          });
+      });
+  }, [accessToken, bookingId, navigate]);
 
   useEffect(() => {
     if (!navigator.geolocation) return;
@@ -82,6 +91,10 @@ export function HelperNavigate() {
       }
       navigate(`/helper/job-in-progress/${bookingId}`);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 402) {
+        navigate(`/helper/job-won/${encodeURIComponent(bookingId)}`, { replace: true });
+        return;
+      }
       setError(err instanceof ApiError ? err.message : 'Could not start the job. Please try again.');
     } finally {
       setStarting(false);

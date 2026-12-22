@@ -48,7 +48,7 @@ const FRIENDLY_MESSAGE_BY_CODE: Record<string, string> = {
   BOOKING_INVALID_STATE_TRANSITION: 'This job has already moved to a different stage. Try refreshing the screen.',
   HELPER_BUSY: "You're already working on another job — finish or cancel it before starting a new one.",
   BOOKING_NO_HELPERS_AVAILABLE: 'No helpers are available nearby for this service right now. Please try again shortly.',
-  PAYMENT_REQUIRED: 'Payment must be completed before this job can be marked done.',
+  PAYMENT_REQUIRED: 'Payment must be completed before this job can continue.',
   HELPER_PAYOUT_ACCOUNT_REQUIRED: 'Add and verify a payout account before accepting jobs.',
 };
 
@@ -657,6 +657,12 @@ export type BookingStatus =
   | 'accepted'
   | 'en_route'
   | 'in_progress'
+  // Live on the backend as of 2026-12-22 (confirmed against its live OpenAPI
+  // schema — /complete no longer exists at all). The old single-step
+  // in_progress -> completed transition is gone: a helper now marks a job
+  // done (in_progress -> awaiting_confirmation) and the customer separately
+  // confirms (-> completed), which is what actually releases escrow.
+  | 'awaiting_confirmation'
   | 'completed'
   | 'cancelled'
   | 'disputed';
@@ -664,6 +670,23 @@ export type BookingStatus =
 // Live on the backend as of 2026-12-13 — confirmed against its OpenAPI
 // schema and tested live (see counterOffer() above).
 export type BookingOfferStatus = 'pending' | 'countered' | 'accepted' | 'declined' | 'superseded' | 'expired';
+
+export type DisputeStatus = 'open' | 'resolved_completed' | 'resolved_cancelled';
+
+export interface BookingDisputeResponse {
+  id: string;
+  booking_id: string;
+  opened_by: string;
+  reason: string;
+  details: string;
+  evidence_photo_urls: string[];
+  status: DisputeStatus;
+  resolved_by: string | null;
+  resolution_notes: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
 
 export interface BookingOfferSummary {
   id: string;
@@ -793,8 +816,44 @@ export function startBooking(bookingId: string, accessToken: string) {
   return request<BookingResponse>(`/api/v1/bookings/${bookingId}/start`, { method: 'POST' }, accessToken);
 }
 
-export function completeBooking(bookingId: string, accessToken: string) {
-  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/complete`, { method: 'POST' }, accessToken);
+// Replaces the old completeBooking()/`/complete` call, which the live
+// backend no longer exposes at all (confirmed 2026-12-22 against a fresh
+// pull of its OpenAPI spec). The job lifecycle is now two-step: the helper
+// marks it done (in_progress -> awaiting_confirmation, frees them for new
+// jobs), then the customer separately confirms via confirmBookingCompletion
+// below, which is what actually releases the escrowed payment.
+export function markBookingDone(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/mark-done`, { method: 'POST' }, accessToken);
+}
+
+export function confirmBookingCompletion(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/confirm`, { method: 'POST' }, accessToken);
+}
+
+export function openBookingDispute(
+  bookingId: string,
+  payload: { reason: string; details: string },
+  accessToken: string
+) {
+  return request<BookingDisputeResponse>(
+    `/api/v1/bookings/${bookingId}/dispute`,
+    { method: 'POST', body: JSON.stringify(payload) },
+    accessToken
+  );
+}
+
+export function uploadBookingDisputeEvidence(bookingId: string, file: File, accessToken: string) {
+  const form = new FormData();
+  form.append('file', file);
+  return request<BookingDisputeResponse>(
+    `/api/v1/bookings/${bookingId}/dispute/evidence`,
+    { method: 'POST', body: form },
+    accessToken
+  );
+}
+
+export function getBookingDispute(bookingId: string, accessToken: string) {
+  return request<BookingDisputeResponse>(`/api/v1/bookings/${bookingId}/dispute`, {}, accessToken);
 }
 
 // --- Bookings (customer side) ---

@@ -324,6 +324,7 @@ describe('payment and payout API flows', () => {
   });
 
   it('confirms payment only after a refreshed backend status reports paid', async () => {
+    vi.mocked(getBooking).mockResolvedValue(booking);
     vi.mocked(getBookingPaymentSummary)
       .mockResolvedValueOnce({ payment, payout: null })
       .mockResolvedValueOnce({
@@ -348,6 +349,7 @@ describe('payment and payout API flows', () => {
   });
 
   it('explains unavailable payment status and lets the customer retry', async () => {
+    vi.mocked(getBooking).mockResolvedValue(booking);
     vi.mocked(getBookingPaymentSummary)
       .mockRejectedValueOnce(new ApiError(503, 'STATUS_UNAVAILABLE', 'Payment status service unavailable.'))
       .mockResolvedValueOnce({ payment: { ...payment, status: 'paid' }, payout: null });

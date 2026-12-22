@@ -4,7 +4,7 @@ import { MessageCircle } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
-import { getBooking, completeBooking, ApiError, type BookingResponse } from '@/lib/api';
+import { getBooking, markBookingDone, ApiError, type BookingResponse } from '@/lib/api';
 
 export function HelperJobInProgress() {
   const navigate = useNavigate();
@@ -41,7 +41,7 @@ export function HelperJobInProgress() {
     setError(null);
     setCompleting(true);
     try {
-      await completeBooking(bookingId, accessToken);
+      await markBookingDone(bookingId, accessToken);
       navigate(`/helper/job-done/${bookingId}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not mark this job as done. Please try again.');

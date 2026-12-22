@@ -5,7 +5,14 @@ import { Check, Lock, Info } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
-import { ApiError, getBookingPaymentSummary, type PaymentDetailResponse, type PaymentStatus } from '@/lib/api';
+import {
+  ApiError,
+  getBooking,
+  getBookingPaymentSummary,
+  type BookingStatus,
+  type PaymentDetailResponse,
+  type PaymentStatus,
+} from '@/lib/api';
 import { Spinner } from '@/components/Spinner';
 
 export function BookingConfirmed() {
@@ -15,6 +22,7 @@ export function BookingConfirmed() {
   const { bookingId: contextBookingId } = useBookingRequest();
   const { accessToken } = useAuth();
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | 'unavailable'>('unavailable');
+  const [bookingStatus, setBookingStatus] = useState<BookingStatus | null>(null);
   const [payment, setPayment] = useState<PaymentDetailResponse | null>(null);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -37,8 +45,12 @@ export function BookingConfirmed() {
     setError(null);
     setPayment(null);
     try {
-      const summary = await getBookingPaymentSummary(bookingId, accessToken);
+      const [summary, booking] = await Promise.all([
+        getBookingPaymentSummary(bookingId, accessToken),
+        getBooking(bookingId, accessToken).catch(() => null),
+      ]);
       if (currentRequestId !== requestId.current) return;
+      setBookingStatus(booking?.status ?? null);
       setPayment(summary.payment);
       setPaymentStatus(summary.payment.status);
       if (summary.payment.status !== 'paid') {
@@ -115,7 +127,20 @@ export function BookingConfirmed() {
         </div>
 
         <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
-          {bookingId && (
+          {bookingId && bookingStatus === 'completed' && (
+            <button onClick={() => navigate('/request/job-done')} className="btn btn-primary w-full">
+              View job summary
+            </button>
+          )}
+          {bookingId && (bookingStatus === 'in_progress' || bookingStatus === 'awaiting_confirmation') && (
+            <button
+              onClick={() => navigate(`/request/in-progress/${encodeURIComponent(bookingId)}`)}
+              className="btn btn-primary w-full"
+            >
+              {bookingStatus === 'awaiting_confirmation' ? 'Confirm job completion' : 'View job in progress'}
+            </button>
+          )}
+          {bookingId && bookingStatus !== 'completed' && bookingStatus !== 'in_progress' && bookingStatus !== 'awaiting_confirmation' && (
             <button onClick={() => navigate(`/request/tracking/${encodeURIComponent(bookingId)}`)} className="btn btn-primary w-full">
               Track this booking
             </button>

@@ -6,23 +6,29 @@ import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
 import { getHelperBookings, ApiError, type BookingResponse, type BookingStatus } from '@/lib/api';
 
-// Where tapping an upcoming job should resume: 'navigate' covers both
-// 'accepted' (hasn't left yet) and 'en_route' (already heading over) since
-// HelperNavigate's own "I've arrived" button now re-checks the real status
-// and does whatever transition is actually needed from either state.
+// Where tapping an upcoming job should resume: 'accepted' goes to
+// HelperJobWon, which gates leaving behind the customer having funded
+// escrow (live backend now rejects en-route/start with 402 until paid) —
+// 'en_route' skips straight to HelperNavigate since escrow is already
+// settled by then. HelperNavigate's own "I've arrived" button re-checks the
+// real status and does whatever transition is actually needed from there.
 function resumePathFor(booking: BookingResponse): string | null {
-  if (booking.status === 'accepted' || booking.status === 'en_route') return `/helper/navigate/${booking.id}`;
+  if (booking.status === 'accepted') return `/helper/job-won/${booking.id}`;
+  if (booking.status === 'en_route') return `/helper/navigate/${booking.id}`;
   if (booking.status === 'in_progress') return `/helper/job-in-progress/${booking.id}`;
+  if (booking.status === 'awaiting_confirmation') return `/helper/job-done/${booking.id}`;
   return null;
 }
 
 const TABS = ['Upcoming', 'History'] as const;
-const UPCOMING_STATUSES: BookingStatus[] = ['accepted', 'en_route', 'in_progress'];
+const UPCOMING_STATUSES: BookingStatus[] = ['accepted', 'en_route', 'in_progress', 'awaiting_confirmation'];
 const HISTORY_STATUSES: BookingStatus[] = ['completed', 'cancelled', 'disputed'];
 
 function statusBadge(status: BookingStatus) {
   if (status === 'completed') return { text: 'Completed', className: 'bg-panel-2 text-ink-soft' };
-  if (status === 'cancelled' || status === 'disputed') return { text: 'Cancelled', className: 'bg-rose-50 text-rose-700' };
+  if (status === 'awaiting_confirmation') return { text: 'Awaiting confirmation', className: 'bg-amber-50 text-amber-800' };
+  if (status === 'disputed') return { text: 'Disputed', className: 'bg-amber-50 text-amber-800' };
+  if (status === 'cancelled') return { text: 'Cancelled', className: 'bg-rose-50 text-rose-700' };
   return { text: 'Confirmed', className: 'bg-success/10 text-success' };
 }
 

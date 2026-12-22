@@ -6,7 +6,14 @@ import { Spinner } from '@/components/Spinner';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
-import { ApiError, getBooking, getBookingPaymentSummary, type BookingResponse, type PaymentStatus } from '@/lib/api';
+import {
+  ApiError,
+  confirmBookingCompletion,
+  getBooking,
+  getBookingPaymentSummary,
+  type BookingResponse,
+  type PaymentStatus,
+} from '@/lib/api';
 import { notify } from '@/lib/notify';
 
 function elapsedLabel(sinceIso: string) {
@@ -27,7 +34,9 @@ export function JobInProgress() {
   const [booking, setBooking] = useState<BookingResponse | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [cancelled, setCancelled] = useState(false);
+  const [terminalState, setTerminalState] = useState<'cancelled' | 'disputed' | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [persistentError, setPersistentError] = useState<string | null>(null);
   const failures = useRef(0);
   const inFlight = useRef(false);
@@ -53,7 +62,7 @@ export function JobInProgress() {
       }
       if (b.status === 'cancelled' || b.status === 'disputed') {
         stopped.current = true;
-        setCancelled(true);
+        setTerminalState(b.status);
         return;
       }
       try {
@@ -84,10 +93,40 @@ export function JobInProgress() {
     };
   }, [poll]);
 
+  async function handleConfirmCompletion() {
+    if (!accessToken || !bookingId || confirming) return;
+    setConfirming(true);
+    setConfirmError(null);
+    try {
+      await confirmBookingCompletion(bookingId, accessToken);
+      stopped.current = true;
+      navigate('/request/job-done', { replace: true });
+    } catch (err) {
+      setConfirmError(err instanceof ApiError ? err.message : 'Could not confirm completion. Please try again.');
+    } finally {
+      setConfirming(false);
+    }
+  }
+
   const isPaid = paymentStatus === 'paid';
+  const isAwaitingConfirmation = booking?.status === 'awaiting_confirmation';
   void now;
 
-  if (cancelled) {
+  if (terminalState === 'disputed') {
+    return (
+      <FlowScreenShell>
+        <div className="px-5 md:px-8 py-8 flex-1 flex flex-col items-center justify-center text-center">
+          <h1 className="font-display font-semibold text-[26px] text-ink">Dispute under review</h1>
+          <p className="text-ink-soft mt-2 max-w-xs">
+            Your escrow payment is safely held while our support team reviews the dispute and reaches out.
+          </p>
+          <button onClick={() => navigate('/bookings')} className="btn btn-primary w-full mt-6">Back to bookings</button>
+        </div>
+      </FlowScreenShell>
+    );
+  }
+
+  if (terminalState === 'cancelled') {
     return (
       <FlowScreenShell>
         <div className="px-5 md:px-8 py-8 flex-1 flex flex-col items-center justify-center text-center">
@@ -109,7 +148,7 @@ export function JobInProgress() {
         >
           <X className="w-5 h-5" />
         </button>
-        <span className="font-bold text-ink text-base">Job in progress</span>
+        <span className="font-bold text-ink text-base">{isAwaitingConfirmation ? 'Confirm completion' : 'Job in progress'}</span>
         <button
           onClick={() => navigate('/request/safety')}
           aria-label="Safety"
@@ -157,42 +196,73 @@ export function JobInProgress() {
           </div>
         )}
 
-        <div className="bg-panel border border-line rounded-card-lg p-4 mt-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="font-semibold text-ink text-sm">
-                {isPaid ? 'Payment complete' : 'Payment'}
+        {isAwaitingConfirmation ? (
+          <div className="bg-[#EDF2FC] border-2 border-brand rounded-card-lg p-5 mt-6">
+            <div className="font-display font-semibold text-lg text-ink">{helperFirst} marked this job as done</div>
+            <p className="text-ink-soft text-sm mt-1.5">
+              Happy with the work? Confirm below to release{' '}
+              {booking?.agreed_price != null ? `₦${booking.agreed_price.toLocaleString()}` : 'payment'} to{' '}
+              {helperFirst}&apos;s bank account.
+            </p>
+            {confirmError && (
+              <p role="alert" className="text-red-600 text-sm mt-3">
+                {confirmError}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleConfirmCompletion()}
+              disabled={confirming}
+              className="btn btn-primary w-full mt-4 gap-2 disabled:opacity-60"
+            >
+              {confirming ? <Spinner className="w-4 h-4" /> : <Check className="w-4 h-4" />}
+              {confirming ? 'Releasing payment…' : 'Confirm & release payment'}
+            </button>
+          </div>
+        ) : (
+          <div className="bg-panel border border-line rounded-card-lg p-4 mt-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="font-semibold text-ink text-sm">
+                  {isPaid ? 'Payment secured in escrow' : 'Payment'}
+                </div>
+                <div className="text-ink-soft text-sm mt-0.5">
+                  {isPaid
+                    ? 'Your funds are protected until you confirm the job is done.'
+                    : 'You can pay now that your helper has started the job.'}
+                </div>
               </div>
-              <div className="text-ink-soft text-sm mt-0.5">
-                {isPaid
-                  ? 'You can relax — this job is already paid for.'
-                  : 'You can pay now that your helper has started the job.'}
-              </div>
+              {isPaid && (
+                <span className="w-9 h-9 rounded-full bg-brand flex items-center justify-center text-white shrink-0">
+                  <Check className="w-5 h-5" />
+                </span>
+              )}
             </div>
-            {isPaid && (
-              <span className="w-9 h-9 rounded-full bg-brand flex items-center justify-center text-white shrink-0">
-                <Check className="w-5 h-5" />
-              </span>
+            {!isPaid && bookingId && (
+              <button
+                onClick={() => navigate(`/request/review/${bookingId}`)}
+                className="btn btn-primary w-full mt-4 gap-2"
+              >
+                <Lock className="w-[18px] h-[18px]" />
+                Pay now
+              </button>
             )}
           </div>
-          {!isPaid && bookingId && (
-            <button
-              onClick={() => navigate(`/request/review/${bookingId}`)}
-              className="btn btn-primary w-full mt-4 gap-2"
-            >
-              <Lock className="w-[18px] h-[18px]" />
-              Pay now
-            </button>
-          )}
-        </div>
+        )}
 
         <div className="mt-auto pb-8 pt-8 flex flex-col items-center gap-2">
-          <button onClick={() => navigate('/request/report')} className="flex items-center gap-2 text-ink-soft font-semibold text-sm">
+          <button
+            onClick={() => navigate(bookingId ? `/request/report/${encodeURIComponent(bookingId)}` : '/request/report')}
+            className="flex items-center gap-2 text-ink-soft font-semibold text-sm"
+          >
             <Flag className="w-4 h-4" />
             Report an issue
           </button>
           <span className="text-xs text-ink-soft flex items-center gap-1.5">
-            {!booking && <Spinner className="w-3.5 h-3.5" />} We'll notify you when your helper marks this job done.
+            {!booking && <Spinner className="w-3.5 h-3.5" />}{' '}
+            {isAwaitingConfirmation
+              ? 'Opening a dispute freezes escrow while support reviews.'
+              : "We'll notify you when your helper marks this job done."}
           </span>
         </div>
       </div>

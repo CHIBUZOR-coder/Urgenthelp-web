@@ -130,6 +130,7 @@ export const router = createBrowserRouter([
           { path: 'cancel/:bookingId?', element: <CancelBooking /> },
           { path: 'reschedule/:bookingId?', element: <RescheduleBooking /> },
           { path: 'report', element: <ReportProblem /> },
+          { path: 'report/:bookingId', element: <ReportProblem /> },
           { path: 'safety', element: <Safety /> },
         ],
       },

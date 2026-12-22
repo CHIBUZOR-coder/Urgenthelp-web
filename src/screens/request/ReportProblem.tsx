@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { FlowHeader } from '@/components/shell/FlowHeader';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { PhotoAddTile } from '@/components/PhotoAddTile';
 import { Spinner } from '@/components/Spinner';
+import { useAuth } from '@/context/AuthContext';
+import { useBookingRequest } from '@/context/BookingRequestContext';
+import { ApiError, openBookingDispute, uploadBookingDisputeEvidence } from '@/lib/api';
 
 const REASONS = [
   "Helper didn't show up",
@@ -16,14 +19,45 @@ const REASONS = [
 
 export function ReportProblem() {
   const navigate = useNavigate();
+  const { bookingId: routeBookingId } = useParams<{ bookingId?: string }>();
+  const { bookingId: contextBookingId } = useBookingRequest();
+  const bookingId = routeBookingId ?? contextBookingId;
+  const { accessToken } = useAuth();
   const [reason, setReason] = useState(REASONS[0]);
   const [details, setDetails] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  function submit() {
+  async function submit() {
+    if (submitting) return;
+    if (!accessToken || !bookingId) {
+      setError('A live booking is required to open a dispute.');
+      return;
+    }
+    const trimmedDetails = details.trim();
+    if (trimmedDetails.length < 5) {
+      setError('Please describe what happened (at least 5 characters).');
+      return;
+    }
     setSubmitting(true);
-    setTimeout(() => navigate('/home'), 700);
+    setError(null);
+    try {
+      await openBookingDispute(bookingId, { reason, details: trimmedDetails }, accessToken);
+      for (const file of photoFiles.slice(0, 4)) {
+        try {
+          await uploadBookingDisputeEvidence(bookingId, file, accessToken);
+        } catch {
+          // Dispute is already opened; keep going if an optional photo fails.
+        }
+      }
+      navigate(`/request/in-progress/${encodeURIComponent(bookingId)}`, { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not submit your report. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -34,7 +68,7 @@ export function ReportProblem() {
           What went wrong?
         </h1>
         <p className="text-ink-soft text-base mt-2">
-          We'll review this and get back to you within a few hours.
+          Opening a dispute holds your escrow payment safely while support reviews within a few hours.
         </p>
 
         <div className="flex flex-col gap-2.5 mt-5">
@@ -70,24 +104,37 @@ export function ReportProblem() {
 
         <div className="flex items-center justify-between mt-6">
           <h2 className="font-display font-semibold text-lg text-ink">Photos</h2>
-          <span className="text-xs text-ink-soft">Optional</span>
+          <span className="text-xs text-ink-soft">Optional (up to 4)</span>
         </div>
         <div className="flex gap-2 mt-3 flex-wrap">
           <PhotoAddTile
             photos={photos}
-            onAdd={(url) => setPhotos((p) => [...p, url])}
-            onRemove={(i) => setPhotos((p) => p.filter((_, idx) => idx !== i))}
+            onAdd={(url, file) => {
+              if (photos.length >= 4) return;
+              setPhotos((p) => [...p, url]);
+              if (file) setPhotoFiles((f) => [...f, file]);
+            }}
+            onRemove={(i) => {
+              setPhotos((p) => p.filter((_, idx) => idx !== i));
+              setPhotoFiles((f) => f.filter((_, idx) => idx !== i));
+            }}
           />
         </div>
 
+        {error && (
+          <div role="alert" className="mt-4 rounded-card-lg bg-red-50 p-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
         <div className="mt-auto pb-8 pt-8">
-          <button onClick={submit} disabled={submitting} className="btn btn-primary w-full disabled:opacity-60">
+          <button onClick={() => void submit()} disabled={submitting} className="btn btn-primary w-full disabled:opacity-60">
             {submitting ? (
               <>
                 <Spinner className="w-4 h-4" /> Submitting…
               </>
             ) : (
-              'Submit report'
+              'Submit dispute'
             )}
           </button>
         </div>

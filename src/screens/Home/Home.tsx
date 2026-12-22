@@ -10,7 +10,7 @@ import { useBookingRequest } from '@/context/BookingRequestContext';
 import { getCustomerBookings, type BookingResponse, type BookingStatus } from '@/lib/api';
 import { categoryKeyForSlug } from '@/data/serviceCategories';
 
-const ACTIVE_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress'];
+const ACTIVE_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress', 'awaiting_confirmation'];
 
 // Mirrors how far along the job is in the customer's own words — distinct
 // from the raw API status strings (src/lib/api.ts). Exhaustive over the
@@ -27,6 +27,8 @@ function activeBookingLabel(status: BookingStatus): string {
       return 'On the way';
     case 'in_progress':
       return 'Started';
+    case 'awaiting_confirmation':
+      return 'Awaiting your confirmation';
     case 'completed':
       return 'Completed';
     case 'cancelled':
@@ -53,6 +55,8 @@ function activeBookingPath(booking: BookingResponse): string {
     case 'en_route':
     case 'in_progress':
       return `/request/tracking/${booking.id}`;
+    case 'awaiting_confirmation':
+      return `/request/in-progress/${booking.id}`;
     case 'completed':
       return '/request/job-done';
     case 'cancelled':

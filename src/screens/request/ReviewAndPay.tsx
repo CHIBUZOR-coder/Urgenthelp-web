@@ -91,18 +91,20 @@ export function ReviewAndPay() {
       }
 
       const booking = await getBooking(bookingId, accessToken);
-      // Product decision, not a backend limit — the API itself allows payment
-      // as soon as 'accepted' (once agreed_price is set). We only surface the
-      // option once the helper has actually started the job, so the customer
-      // isn't asked to pay before work has visibly begun.
-      if (booking.status !== 'in_progress') {
-        if (booking.status === 'completed') {
+      // The live backend now requires escrow payment to be settled before a
+      // helper can even go en-route (confirmed 2026-12-22: en-route/start
+      // both 402 until paid) — so payment must be available starting from
+      // 'accepted', not gated until 'in_progress' like before. Gating it to
+      // in_progress was a deadlock: the booking could never reach in_progress
+      // without payment, but payment never appeared until it did.
+      if (booking.status !== 'accepted' && booking.status !== 'en_route' && booking.status !== 'in_progress') {
+        if (booking.status === 'completed' || booking.status === 'awaiting_confirmation') {
           throw new ApiError(409, 'NOT_ELIGIBLE', 'This booking is already completed.');
         }
         if (booking.status === 'cancelled' || booking.status === 'disputed') {
           throw new ApiError(409, 'NOT_ELIGIBLE', `Payment is not available for a ${booking.status} booking.`);
         }
-        throw new ApiError(409, 'NOT_ELIGIBLE', 'You can pay once your helper has started the job.');
+        throw new ApiError(409, 'NOT_ELIGIBLE', 'You can pay once a helper has accepted your booking.');
       }
 
       if (existingPayment?.status === 'pending') {
@@ -243,7 +245,20 @@ export function ReviewAndPay() {
             </div>
           )}
           {checkout ? (
-            canUseEmbeddedPopup ? (
+            isMockCheckoutUrl(checkout.authorization_url) ? (
+              // The backend returned a placeholder authorization_url (its
+              // provider keys aren't configured in this environment) — real
+              // Paystack domains 403 on these paths (confirmed live
+              // 2026-12-22), so showing that link would silently dead-end
+              // the customer instead of completing anything.
+              <div className="w-full rounded-card-lg bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
+                <div className="font-semibold">Payment isn't available in this environment yet</div>
+                <p className="mt-1">
+                  The payment provider isn't fully configured on the backend right now, so checkout can't be
+                  completed. Please try again later or contact support.
+                </p>
+              </div>
+            ) : canUseEmbeddedPopup ? (
               <div className="w-full flex flex-col items-center gap-2.5">
                 <button
                   type="button"

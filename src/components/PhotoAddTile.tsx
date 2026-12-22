@@ -11,7 +11,7 @@ export function PhotoAddTile({
   size = 'w-20 h-20',
 }: {
   photos: string[];
-  onAdd: (url: string) => void;
+  onAdd: (url: string, file?: File) => void;
   onRemove?: (index: number) => void;
   size?: string;
 }) {
@@ -19,7 +19,7 @@ export function PhotoAddTile({
 
   function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (file) onAdd(URL.createObjectURL(file));
+    if (file) onAdd(URL.createObjectURL(file), file);
     e.target.value = '';
   }
 
