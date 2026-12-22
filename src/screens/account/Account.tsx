@@ -36,25 +36,33 @@ export function Account() {
     emailVerified,
     profilePhotoUrl,
     uploadProfilePhoto,
+    refreshProfile,
     profile,
   } = useAuth();
   const displayName = [firstName, lastName].filter(Boolean).join(' ') || authFullName || 'Your account';
   const displayPhone = profilePhone || phone || lastKnownPhone || '';
   const [becomingHelper, setBecomingHelper] = useState(false);
   const [becomeError, setBecomeError] = useState<string | null>(null);
+  const isHelper = Boolean(profile?.has_helper_profile || profile?.role === 'helper');
 
   // Live as of 2026-12-13: activates helper capability on this same account
   // (confirmed it does NOT change the account's customer role — this is a
   // dual-capability account, not a conversion) — so this skips straight to
   // the real profile-setup screens instead of the separate phone/name/OTP
   // signup wizard, which would be pointless on an already-authenticated
-  // account.
+  // account. Once has_helper_profile is already true, there's nothing left
+  // to set up — just switch into the helper-facing part of the app.
   async function becomeHelperNow() {
+    if (isHelper) {
+      navigate('/helper/home');
+      return;
+    }
     if (!accessToken || becomingHelper) return;
     setBecomingHelper(true);
     setBecomeError(null);
     try {
       await becomeHelper(accessToken);
+      await refreshProfile();
       navigate('/helper/services');
     } catch (err) {
       setBecomeError(err instanceof ApiError ? err.message : 'Could not set up your helper account. Please try again.');
@@ -132,7 +140,7 @@ export function Account() {
           ))}
         </div>
 
-        {becomeError && <p aria-live="polite" className="text-red-600 text-sm mt-4">{becomeError}</p>}
+        {becomeError && <p role="alert" className="text-red-600 text-sm mt-4">{becomeError}</p>}
         <button
           type="button"
           onClick={becomeHelperNow}
@@ -146,7 +154,7 @@ export function Account() {
           ) : (
             <>
               <Briefcase className="w-[18px] h-[18px]" />
-              Become a helper
+              {isHelper ? 'Switch to helper mode' : 'Become a helper'}
             </>
           )}
         </button>

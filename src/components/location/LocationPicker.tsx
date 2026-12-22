@@ -75,6 +75,7 @@ export function LocationPicker({
   const [locating, setLocating] = useState(false);
   const [resolvingAddress, setResolvingAddress] = useState(false);
   const [locateError, setLocateError] = useState<string | null>(null);
+  const [manualAddress, setManualAddress] = useState('');
   // Pre-filled from an already-set value (editing a saved address) so the
   // box shows what's actually selected instead of starting blank.
   const [query, setQuery] = useState(value?.address ?? '');
@@ -206,6 +207,20 @@ export function LocationPicker({
     );
   }
 
+  function saveManualAddress() {
+    if (!value) return;
+    const trimmed = manualAddress.trim();
+    if (trimmed.length < 5) return;
+    onChange({
+      ...value,
+      address: trimmed,
+    });
+    suppressSearch.current = true;
+    setQuery(trimmed);
+    setManualAddress('');
+    setSuggestions([]);
+  }
+
   function pickLandmark(landmark: { label: string; latitude: number; longitude: number }) {
     onChange({ address: landmark.label, latitude: landmark.latitude, longitude: landmark.longitude, nearestLandmark: value?.nearestLandmark ?? null });
     // Show what was picked instead of clearing the box — nothing left to retype.
@@ -234,11 +249,42 @@ export function LocationPicker({
       </button>
       {locateError && <p className="text-red-600 text-xs">{locateError}</p>}
       {value && value.address === null && (
-        <div className="flex items-center justify-between gap-2 bg-amber-50 rounded-2xl px-3.5 py-2.5">
-          <p className="text-amber-800 text-xs">We captured your location but couldn't confirm a street name.</p>
-          <button type="button" onClick={useMyLocation} className="text-amber-900 text-xs font-bold shrink-0 underline">
-            Retry
-          </button>
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-amber-900 text-xs font-medium">
+              We captured your exact GPS location, but couldn&apos;t confirm a street name. Add a nearby street or landmark so your helper can find you:
+            </p>
+            <button type="button" onClick={useMyLocation} className="text-amber-900 text-xs font-bold shrink-0 underline">
+              Retry
+            </button>
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={manualAddress}
+              onChange={(e) => setManualAddress(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  saveManualAddress();
+                }
+              }}
+              placeholder="e.g. Behind Tarauni Market, Kano"
+              aria-label="Enter street or landmark description"
+              className="flex-1 bg-white border border-amber-300 rounded-xl px-3 h-10 outline-none text-ink placeholder:text-ink-faint text-xs focus:border-brand focus:border-2"
+            />
+            <button
+              type="button"
+              onClick={saveManualAddress}
+              disabled={manualAddress.trim().length < 5}
+              className="shrink-0 h-10 px-3.5 rounded-xl bg-brand text-white text-xs font-bold disabled:opacity-50"
+            >
+              Save
+            </button>
+          </div>
+          {manualAddress.trim().length > 0 && manualAddress.trim().length < 5 && (
+            <p className="text-amber-800 text-[11px]">Enter at least 5 characters.</p>
+          )}
         </div>
       )}
 

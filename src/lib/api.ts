@@ -350,6 +350,7 @@ export interface UserProfile {
   email_verified_at: string | null;
   phone_verified_at: string | null;
   trust_score: number;
+  has_helper_profile?: boolean;
   address: string | null;
   address_type?: HelperAddressType | null;
   latitude: number | null;
