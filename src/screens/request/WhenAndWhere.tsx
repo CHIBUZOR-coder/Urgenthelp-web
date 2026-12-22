@@ -48,6 +48,11 @@ const TIMES = [
   { label: '4:00 PM', value: '16:00' },
 ];
 
+function isSlotInPast(dateValue: string | null, timeValue: string): boolean {
+  if (!dateValue) return false;
+  return new Date(toScheduledAt(dateValue, timeValue)).getTime() < Date.now() + 5 * 60 * 1000;
+}
+
 function startOfMonth(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), 1);
 }
@@ -285,18 +290,22 @@ export function WhenAndWhere() {
             </div>
 
             <div className="flex flex-wrap gap-2 mt-4">
-              {TIMES.map((t) => (
-                <button
-                  type="button"
-                  key={t.value}
-                  onClick={() => setSchedule({ selectedTime: t.label, selectedTimeValue: t.value })}
-                  className={`h-11 px-4 rounded-full text-sm font-bold border transition ${
-                    selectedTimeValue === t.value ? 'bg-brand border-brand text-white' : 'bg-panel border-line text-ink'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
+              {TIMES.map((t) => {
+                const past = isSlotInPast(selectedDateValue, t.value);
+                return (
+                  <button
+                    type="button"
+                    key={t.value}
+                    disabled={past}
+                    onClick={() => setSchedule({ selectedTime: t.label, selectedTimeValue: t.value })}
+                    className={`h-11 px-4 rounded-full text-sm font-bold border transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                      selectedTimeValue === t.value ? 'bg-brand border-brand text-white' : 'bg-panel border-line text-ink'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex items-center gap-2 mt-4 text-ink-soft text-sm">

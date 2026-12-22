@@ -173,6 +173,10 @@ export function HelperJobRequest() {
       setCounterError('Enter a valid amount.');
       return;
     }
+    if (counterRange && (price < counterRange.min || price > counterRange.max)) {
+      setCounterError(`Counter-offer must be between ₦${counterRange.min.toLocaleString()} and ₦${counterRange.max.toLocaleString()}.`);
+      return;
+    }
     setActing(true);
     setCounterError(null);
     setPayoutRequired(false);
@@ -223,6 +227,14 @@ export function HelperJobRequest() {
     );
   }
 
+  // Bounds a counter-offer to ±30% of the recommended price — the backend
+  // doesn't enforce a range itself, so without this a helper could send an
+  // obviously-unreasonable number with no feedback until the customer sees it.
+  const counterRange =
+    booking.recommended_price != null && booking.recommended_price > 0
+      ? { min: Math.ceil(booking.recommended_price * 0.7), max: Math.floor(booking.recommended_price * 1.3) }
+      : null;
+
   return (
     <FlowScreenShell>
       <header className="flex items-center justify-between px-5 md:px-8 pt-4 pb-1">
@@ -254,16 +266,25 @@ export function HelperJobRequest() {
           {booking.notes && <p className="text-ink text-sm mt-3">{booking.notes}</p>}
         </div>
 
-        {(booking.min_price != null || booking.recommended_price != null) && (
+        {(booking.customer_offer_price != null || booking.min_price != null || booking.recommended_price != null) && (
           <div className="bg-[#EDF2FC] rounded-card-lg p-4 mt-4">
-            <span className="text-brand font-semibold text-sm">Fair price range</span>
+            <span className="text-brand font-semibold text-sm">
+              {booking.customer_offer_price != null ? "Customer's offer" : 'Fair price range'}
+            </span>
             <div className="font-display font-semibold text-[28px] text-ink mt-1">
-              {booking.min_price != null && booking.max_price != null
-                ? `₦${booking.min_price.toLocaleString()} – ₦${booking.max_price.toLocaleString()}`
-                : booking.recommended_price != null
-                  ? `₦${booking.recommended_price.toLocaleString()}`
-                  : ''}
+              {booking.customer_offer_price != null
+                ? `₦${booking.customer_offer_price.toLocaleString()}`
+                : booking.min_price != null && booking.max_price != null
+                  ? `₦${booking.min_price.toLocaleString()} – ₦${booking.max_price.toLocaleString()}`
+                  : booking.recommended_price != null
+                    ? `₦${booking.recommended_price.toLocaleString()}`
+                    : ''}
             </div>
+            {booking.customer_offer_price != null && booking.min_price != null && booking.max_price != null && (
+              <div className="text-ink-soft text-xs mt-1">
+                Fair price range: ₦{booking.min_price.toLocaleString()} – ₦{booking.max_price.toLocaleString()}
+              </div>
+            )}
           </div>
         )}
 
@@ -305,7 +326,14 @@ export function HelperJobRequest() {
         ) : countering ? (
           <div className="mt-auto pb-8 pt-8 flex flex-col gap-2.5">
             <label className="block">
-              <span className="text-sm font-semibold text-ink">Your price</span>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-ink">Your price</span>
+                {counterRange && (
+                  <span className="text-xs text-ink-soft">
+                    ₦{counterRange.min.toLocaleString()} – ₦{counterRange.max.toLocaleString()}
+                  </span>
+                )}
+              </div>
               <div className="mt-2 flex items-center gap-2.5 bg-white border-2 border-brand rounded-2xl px-4 h-14">
                 <span className="text-ink font-semibold">₦</span>
                 <span className="w-px h-6 bg-line" />
@@ -313,6 +341,8 @@ export function HelperJobRequest() {
                   type="number"
                   inputMode="numeric"
                   autoFocus
+                  min={counterRange?.min}
+                  max={counterRange?.max}
                   value={counterPrice}
                   onChange={(e) => {
                     setCounterPrice(e.target.value);
