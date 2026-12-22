@@ -6,10 +6,12 @@ import {
   uploadProfilePhoto as uploadProfilePhotoRequest,
   fromApiPhone,
   registerAuthHooks,
+  unregisterFcmToken,
   type TokenResponse,
   type UpdateProfilePayload,
   type UserProfile,
 } from '@/lib/api';
+import { clearStoredFcmToken, getStoredFcmToken } from '@/lib/firebase';
 
 const STORAGE_KEY = 'urgenthelp.auth';
 const REMEMBERED_KEY = 'urgenthelp.lastUser';
@@ -197,12 +199,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function clearTokens() {
+    const accessToken = tokens?.accessToken;
     const refreshToken = tokens?.refreshToken;
+    const fcmToken = getStoredFcmToken();
+    clearStoredFcmToken();
     localStorage.removeItem(STORAGE_KEY);
     setTokensState(null);
     setProfile(null);
-    // Best-effort: revoke the refresh token server-side so it can't be replayed.
-    // Local state is already cleared above regardless of whether this succeeds.
+    // Best-effort: deactivate this device's push token and revoke the refresh
+    // token server-side. Local state is already cleared above regardless of
+    // whether these succeed.
+    if (accessToken && fcmToken) unregisterFcmToken(fcmToken, accessToken).catch(() => {});
     if (refreshToken) logoutRequest(refreshToken).catch(() => {});
   }
 

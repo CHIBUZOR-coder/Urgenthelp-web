@@ -1254,11 +1254,113 @@ export async function searchAddress(query: string, limit = 5): Promise<AddressSu
   }));
 }
 
-// --- Notifications (channel x event-type preference toggles) ---
-//
-// This is a preference matrix, not an activity feed — there's no endpoint
-// that returns a list of past notifications, only which (channel, event
-// type) pairs are enabled for delivery.
+// --- Notifications (push tokens, in-app inbox, SSE stream, and preferences) ---
+
+export type PushPlatform = 'web' | 'android' | 'ios';
+
+export interface PushTokenResponse {
+  id: string;
+  user_id: string;
+  platform: PushPlatform;
+  is_active: boolean;
+  last_seen_at: string;
+  created_at: string;
+}
+
+export interface UnregisterPushTokenResponse {
+  removed: boolean;
+}
+
+export interface NotificationItem {
+  id: string;
+  user_id: string;
+  event_type: string;
+  title: string;
+  body: string;
+  data: Record<string, string> | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface PaginatedNotificationsResponse {
+  items: NotificationItem[];
+  total: number;
+  unread_count: number;
+  page: number;
+  page_size: number;
+}
+
+export interface MarkAllReadResponse {
+  marked_count: number;
+}
+
+export interface NotificationStreamTicketResponse {
+  ticket: string;
+  expires_in_seconds: number;
+}
+
+export function registerFcmToken(
+  token: string,
+  accessToken: string,
+  platform: PushPlatform = 'web'
+) {
+  return request<PushTokenResponse>(
+    '/api/v1/users/me/fcm-token',
+    { method: 'PUT', body: JSON.stringify({ token, platform }) },
+    accessToken
+  );
+}
+
+export function unregisterFcmToken(token: string, accessToken: string) {
+  return request<UnregisterPushTokenResponse>(
+    '/api/v1/users/me/fcm-token',
+    { method: 'DELETE', body: JSON.stringify({ token }) },
+    accessToken
+  );
+}
+
+export function listNotifications(
+  accessToken: string,
+  params: { unread_only?: boolean; page?: number; page_size?: number } = {}
+) {
+  const qs = new URLSearchParams();
+  if (params.unread_only !== undefined) qs.set('unread_only', String(params.unread_only));
+  if (params.page !== undefined) qs.set('page', String(params.page));
+  if (params.page_size !== undefined) qs.set('page_size', String(params.page_size));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return request<PaginatedNotificationsResponse>(`/api/v1/notifications${suffix}`, {}, accessToken);
+}
+
+export function markNotificationRead(notificationId: string, accessToken: string) {
+  return request<NotificationItem>(
+    `/api/v1/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: 'POST' },
+    accessToken
+  );
+}
+
+export function markAllNotificationsRead(accessToken: string) {
+  return request<MarkAllReadResponse>(
+    '/api/v1/notifications/read-all',
+    { method: 'POST' },
+    accessToken
+  );
+}
+
+export function issueNotificationStreamTicket(accessToken: string) {
+  return request<NotificationStreamTicketResponse>(
+    '/api/v1/notifications/stream-ticket',
+    { method: 'POST' },
+    accessToken
+  );
+}
+
+export function buildNotificationStreamUrl(ticket: string, baseUrl: string = API_BASE_URL): string {
+  const normalized = baseUrl.replace(/\/+$/, '');
+  return `${normalized}/api/v1/notifications/stream?ticket=${encodeURIComponent(ticket)}`;
+}
+
+// --- Notification preferences (channel x event-type toggles) ---
 
 export interface PreferenceItem {
   channel: string;
