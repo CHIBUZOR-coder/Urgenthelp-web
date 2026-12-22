@@ -905,6 +905,56 @@ export function rescheduleBooking(bookingId: string, scheduledAt: string, access
   );
 }
 
+// --- Reviews ---
+
+export interface CreateReviewRequest {
+  booking_id: string;
+  rating: number;
+  comment?: string | null;
+}
+
+export interface ReviewResponse {
+  id: string;
+  booking_id: string;
+  reviewer_id: string;
+  reviewer_name: string | null;
+  reviewee_id: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+}
+
+export interface PaginatedHelperReviewsResponse {
+  helper_id: string;
+  avg_rating: number;
+  total_reviews: number;
+  items: ReviewResponse[];
+  page: number;
+  page_size: number;
+}
+
+// Immutable once created — the backend enforces one review per booking and a
+// 14-day window after completion (409 past that point or on a repeat try).
+export function submitReview(payload: CreateReviewRequest, accessToken: string) {
+  return request<ReviewResponse>(
+    '/api/v1/reviews',
+    { method: 'POST', body: JSON.stringify(payload) },
+    accessToken
+  );
+}
+
+// Public — no token required, same as getCategories().
+export function getHelperReviews(
+  helperId: string,
+  params: { page?: number; page_size?: number } = {}
+) {
+  const qs = new URLSearchParams();
+  if (params.page !== undefined) qs.set('page', String(params.page));
+  if (params.page_size !== undefined) qs.set('page_size', String(params.page_size));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return request<PaginatedHelperReviewsResponse>(`/api/v1/helpers/${helperId}/reviews${suffix}`);
+}
+
 // --- Geo / nearby helpers ---
 //
 // Nearby-helper matching is pure lat/lng distance server-side (verified

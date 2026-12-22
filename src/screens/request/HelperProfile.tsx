@@ -1,10 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams, Navigate } from 'react-router-dom';
 import { ChevronLeft, Heart, BadgeCheck, Star } from 'lucide-react';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import { UserAvatar } from '@/components/UserAvatar';
-import { selectHelper as selectHelperApi, ApiError } from '@/lib/api';
+import {
+  selectHelper as selectHelperApi,
+  getHelperReviews,
+  ApiError,
+  type PaginatedHelperReviewsResponse,
+} from '@/lib/api';
 
 export function HelperProfile() {
   const { helperId } = useParams();
@@ -12,9 +17,23 @@ export function HelperProfile() {
   const [saved, setSaved] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reviews, setReviews] = useState<PaginatedHelperReviewsResponse | null>(null);
   const { candidates, bookingId, selectHelper } = useBookingRequest();
   const { accessToken } = useAuth();
   const helper = helperId ? candidates.find((c) => c.helper_id === helperId) ?? null : null;
+
+  useEffect(() => {
+    if (!helperId) return;
+    let cancelled = false;
+    getHelperReviews(helperId, { page_size: 10 })
+      .then((res) => {
+        if (!cancelled) setReviews(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [helperId]);
 
   if (!helper) return <Navigate to="/request/offers" replace />;
 
@@ -91,6 +110,32 @@ export function HelperProfile() {
                     <Star className="w-3.5 h-3.5 text-brand" />
                   </span>
                   <span className="text-ink text-base">Government ID verified</span>
+                </div>
+              </>
+            )}
+
+            {reviews && reviews.items.length > 0 && (
+              <>
+                <h2 className="font-display font-semibold text-lg text-ink mt-6">
+                  Reviews ({reviews.total_reviews})
+                </h2>
+                <div className="flex flex-col gap-3 mt-3">
+                  {reviews.items.map((review) => (
+                    <div key={review.id} className="bg-surface rounded-2xl p-3.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-ink text-sm">
+                          {review.reviewer_name ?? 'Verified customer'}
+                        </span>
+                        <span className="flex items-center gap-0.5 text-amber-500 text-xs font-bold shrink-0">
+                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                          {review.rating}
+                        </span>
+                      </div>
+                      {review.comment && (
+                        <p className="text-ink-soft text-sm mt-1.5">{review.comment}</p>
+                      )}
+                    </div>
+                  ))}
                 </div>
               </>
             )}
