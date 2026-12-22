@@ -190,6 +190,10 @@ export function FairPrice() {
           </p>
         </div>
 
+        <p className="text-ink-faint text-xs text-center mt-1">
+          You can still offer up to 30% below or above the recommended price.
+        </p>
+
         <div className="relative h-10 mt-2">
           <input
             type="range"
