@@ -7,8 +7,7 @@ import { UserAvatar } from '@/components/UserAvatar';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
 import { useHelperPendingJob } from '@/context/HelperPendingJobContext';
-import { getHelperMe, updateHelperMe, ApiError } from '@/lib/api';
-import { THIS_WEEK_TOTAL } from '@/mocks/helperEarnings';
+import { getHelperMe, updateHelperMe, getPayouts, ApiError } from '@/lib/api';
 
 export function HelperHome() {
   const navigate = useNavigate();
@@ -25,15 +24,41 @@ export function HelperHome() {
   const [toggling, setToggling] = useState(false);
   const [toggleError, setToggleError] = useState<string | null>(null);
   const { pendingJob, error: pendingJobError, declinedOffer, dismissDeclinedOffer } = useHelperPendingJob();
+  const [weeklyEarningsNgn, setWeeklyEarningsNgn] = useState<number | null>(null);
 
   // The toggle is local-only state by default (HelperJobContext) — sync it to
   // the backend's real is_available on mount so it doesn't lie about status
-  // after a login/refresh.
+  // after a login/refresh. Also pull real 7-day settled-payout earnings,
+  // replacing the old hardcoded THIS_WEEK_TOTAL mock.
   useEffect(() => {
     if (!accessToken) return;
+    let cancelled = false;
     getHelperMe(accessToken)
-      .then((p) => setOnline(p.is_available))
+      .then((p) => {
+        if (!cancelled) setOnline(p.is_available);
+      })
       .catch(() => {});
+
+    const sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    getPayouts(1, 50, accessToken)
+      .then((res) => {
+        if (cancelled) return;
+        const total = res.items
+          .filter(
+            (p) =>
+              p.status !== 'failed' &&
+              new Date(p.settled_at ?? p.created_at).getTime() >= sevenDaysAgoMs
+          )
+          .reduce((sum, p) => sum + p.amount_ngn, 0);
+        setWeeklyEarningsNgn(Math.round(total));
+      })
+      .catch(() => {
+        if (!cancelled) setWeeklyEarningsNgn(0);
+      });
+
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
 
@@ -138,7 +163,9 @@ export function HelperHome() {
 
         <div className="mt-4 bg-brand rounded-card-lg p-5">
           <span className="text-white/80 text-sm">This week's earnings</span>
-          <div className="font-display font-semibold text-[32px] text-white mt-1">₦{THIS_WEEK_TOTAL.toLocaleString()}</div>
+          <div className="font-display font-semibold text-[32px] text-white mt-1">
+            {weeklyEarningsNgn === null ? '—' : `₦${weeklyEarningsNgn.toLocaleString()}`}
+          </div>
           <button onClick={() => navigate('/helper/earnings')} className="mt-3 text-white font-semibold text-sm flex items-center gap-1">
             View earnings
             <ArrowRight className="w-4 h-4" />
