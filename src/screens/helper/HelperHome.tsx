@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, ChevronRight, MessageCircle, ArrowRight, XCircle, X } from 'lucide-react';
 import { AppShell, HELPER_NAV_ITEMS, RoleTag } from '@/components/shell/AppShell';
@@ -7,7 +7,30 @@ import { UserAvatar } from '@/components/UserAvatar';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
 import { useHelperPendingJob } from '@/context/HelperPendingJobContext';
-import { getHelperMe, updateHelperMe, getPayouts, ApiError } from '@/lib/api';
+import {
+  getHelperMe,
+  updateHelperMe,
+  getHelperBookings,
+  getPayouts,
+  ApiError,
+  type BookingResponse,
+  type BookingStatus,
+} from '@/lib/api';
+
+const ACTIVE_JOB_STATUSES: BookingStatus[] = ['awaiting_confirmation', 'in_progress', 'en_route', 'accepted'];
+
+function activeJobMeta(status: BookingStatus): { badge: string; ctaLabel: string; path: (id: string) => string } {
+  switch (status) {
+    case 'awaiting_confirmation':
+      return { badge: 'Awaiting customer confirmation', ctaLabel: 'View job status', path: (id) => `/helper/job-done/${id}` };
+    case 'in_progress':
+      return { badge: 'Job in progress', ctaLabel: 'Open active job', path: (id) => `/helper/job-in-progress/${id}` };
+    case 'en_route':
+      return { badge: 'On the way', ctaLabel: 'Continue navigation', path: (id) => `/helper/navigate/${id}` };
+    default:
+      return { badge: 'Accepted · check payment status', ctaLabel: 'Open job', path: (id) => `/helper/job-won/${id}` };
+  }
+}
 
 export function HelperHome() {
   const navigate = useNavigate();
@@ -25,6 +48,8 @@ export function HelperHome() {
   const [toggleError, setToggleError] = useState<string | null>(null);
   const { pendingJob, error: pendingJobError, declinedOffer, dismissDeclinedOffer } = useHelperPendingJob();
   const [weeklyEarningsNgn, setWeeklyEarningsNgn] = useState<number | null>(null);
+  const [activeJob, setActiveJob] = useState<BookingResponse | null>(null);
+  const activeJobInFlight = useRef(false);
 
   // The toggle is local-only state by default (HelperJobContext) — sync it to
   // the backend's real is_available on mount so it doesn't lie about status
@@ -61,6 +86,39 @@ export function HelperHome() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken]);
+
+  const refreshActiveJob = useCallback(async () => {
+    if (!accessToken || activeJobInFlight.current) return;
+    activeJobInFlight.current = true;
+    try {
+      const res = await getHelperBookings({ page_size: 20 }, accessToken);
+      const next =
+        res.items
+          .filter((b) => ACTIVE_JOB_STATUSES.includes(b.status))
+          .sort(
+            (a, b) =>
+              ACTIVE_JOB_STATUSES.indexOf(a.status) - ACTIVE_JOB_STATUSES.indexOf(b.status)
+          )[0] ?? null;
+      setActiveJob((current) => (current?.id === next?.id && current?.status === next?.status ? current : next));
+    } catch {
+      // Transient fetch error — leave the current banner state alone, try again next tick.
+    } finally {
+      activeJobInFlight.current = false;
+    }
+  }, [accessToken]);
+
+  // Load once on mount; a gentle safety-net refresh afterward while online or
+  // holding an active job, and only while the tab is actually visible — same
+  // guard style as HelperPendingJobContext's poll.
+  useEffect(() => {
+    if (!accessToken) return;
+    void refreshActiveJob();
+    if (!online && !activeJob) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshActiveJob();
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [accessToken, online, activeJob, refreshActiveJob]);
 
   async function toggleOnline() {
     if (!accessToken || toggling) return;
@@ -159,6 +217,25 @@ export function HelperHome() {
               <X className="w-4 h-4" />
             </button>
           </div>
+        )}
+
+        {activeJob && (
+          <button
+            onClick={() => navigate(activeJobMeta(activeJob.status).path(activeJob.id))}
+            className="mt-4 w-full text-left bg-panel border-2 border-brand rounded-card-lg p-4"
+          >
+            <span className="text-brand text-xs font-bold uppercase tracking-wide">
+              {activeJobMeta(activeJob.status).badge}
+            </span>
+            <div className="font-semibold text-ink text-base mt-1 truncate">
+              {activeJob.category_name ?? 'Service request'}
+            </div>
+            <div className="text-ink-soft text-sm truncate">{activeJob.address}</div>
+            <div className="flex items-center gap-1 text-brand font-semibold text-sm mt-2">
+              {activeJobMeta(activeJob.status).ctaLabel}
+              <ArrowRight className="w-4 h-4" />
+            </div>
+          </button>
         )}
 
         <div className="mt-4 bg-brand rounded-card-lg p-5">

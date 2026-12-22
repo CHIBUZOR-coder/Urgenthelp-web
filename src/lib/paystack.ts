@@ -77,8 +77,12 @@ export async function resumePaystackTransaction(
   popup.resumeTransaction(accessCode, callbacks);
 }
 
+export function isMockCheckoutUrl(url: string | null | undefined): boolean {
+  return Boolean(url && url.includes('/mock/'));
+}
+
 export function extractPaystackAccessCode(url: string | null | undefined): string | null {
-  if (!url || url.includes('/mock/')) return null;
+  if (!url || isMockCheckoutUrl(url)) return null;
   try {
     const parsed = new URL(url);
     if (parsed.hostname !== 'checkout.paystack.com') return null;

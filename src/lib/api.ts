@@ -648,6 +648,30 @@ export function getPayouts(page: number, pageSize: number, accessToken: string) 
   );
 }
 
+export interface EarningsPeriodBreakdown {
+  settled_kobo: number;
+  settled_ngn: number;
+  pending_kobo: number;
+  pending_ngn: number;
+  jobs_count: number;
+}
+
+export interface HelperEarningsResponse {
+  currency: string;
+  timezone: string;
+  today: EarningsPeriodBreakdown;
+  this_week: EarningsPeriodBreakdown;
+  this_month: EarningsPeriodBreakdown;
+  all_time: EarningsPeriodBreakdown;
+  awaiting_confirmation_kobo: number;
+  awaiting_confirmation_ngn: number;
+  awaiting_confirmation_count: number;
+}
+
+export function getHelperEarnings(accessToken: string) {
+  return request<HelperEarningsResponse>('/api/v1/helpers/me/earnings', {}, accessToken);
+}
+
 // --- Bookings (helper side only for now — customer-side create/match/select
 // comes in a later pass) ---
 

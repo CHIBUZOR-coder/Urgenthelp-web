@@ -1,13 +1,15 @@
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowDownLeft, ArrowUpRight, Lock } from 'lucide-react';
 import { AppShell, HELPER_NAV_ITEMS } from '@/components/shell/AppShell';
 import { PaginationControls } from '@/components/Pagination';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { useAuth } from '@/context/AuthContext';
-import { getPayouts, type PayoutResponse } from '@/lib/api';
+import { getHelperEarnings, getPayouts, type HelperEarningsResponse, type PayoutResponse } from '@/lib/api';
 import { Spinner } from '@/components/Spinner';
 
 export function HelperEarnings() {
   const { accessToken } = useAuth();
+  const [earnings, setEarnings] = useState<HelperEarningsResponse | null>(null);
   const payouts = usePaginatedList<PayoutResponse>({
     resetKey: 'payout-history',
     pageSize: 10,
@@ -18,16 +20,46 @@ export function HelperEarnings() {
     },
   });
 
+  useEffect(() => {
+    if (!accessToken) {
+      setEarnings(null);
+      return;
+    }
+    let cancelled = false;
+    getHelperEarnings(accessToken)
+      .then((res) => {
+        if (!cancelled) setEarnings(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken]);
+
+  const thisWeekTotal = earnings ? earnings.this_week.settled_ngn + earnings.this_week.pending_ngn : null;
+
   return (
     <AppShell items={HELPER_NAV_ITEMS}>
       <div className="px-5 md:px-8 pt-4 pb-8 max-w-3xl">
         <h1 className="font-display font-semibold text-[22px] text-ink">Earnings</h1>
 
         <div className="bg-brand rounded-card-lg p-5 mt-4">
-          <span className="text-white/80 text-sm">Payout history</span>
+          <span className="text-white/80 text-sm">{earnings ? "This week's earnings" : 'Payout history'}</span>
           <div className="font-display font-semibold text-[30px] leading-[36px] text-white mt-1">
-            {!accessToken ? 'Sign in required' : payouts.initialLoading ? 'Loading…' : `${payouts.total} payout${payouts.total === 1 ? '' : 's'}`}
+            {!accessToken
+              ? 'Sign in required'
+              : thisWeekTotal !== null
+                ? `₦${Math.round(thisWeekTotal).toLocaleString()}`
+                : payouts.initialLoading
+                  ? 'Loading…'
+                  : `${payouts.total} payout${payouts.total === 1 ? '' : 's'}`}
           </div>
+          {earnings && earnings.awaiting_confirmation_count > 0 && (
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-white">
+              <Lock className="w-3.5 h-3.5" />
+              ₦{Math.round(earnings.awaiting_confirmation_ngn).toLocaleString()} in escrow ({earnings.awaiting_confirmation_count} awaiting confirmation)
+            </div>
+          )}
         </div>
 
         {!accessToken && (
@@ -35,9 +67,26 @@ export function HelperEarnings() {
             Sign in as a helper to view payout history.
           </div>
         )}
-        <div className="bg-panel-2 rounded-card-lg p-4 mt-4 text-ink-soft text-sm">
-          The backend currently provides payout history, but no weekly earnings breakdown.
-        </div>
+
+        {accessToken && earnings && (
+          <div className="grid grid-cols-3 gap-2.5 mt-4">
+            {([
+              ['Today', earnings.today],
+              ['This month', earnings.this_month],
+              ['All time', earnings.all_time],
+            ] as const).map(([label, bucket]) => (
+              <div key={label} className="bg-panel border border-line rounded-card-lg p-3.5">
+                <div className="text-xs text-ink-soft">{label}</div>
+                <div className="font-display font-semibold text-lg text-ink mt-1">
+                  ₦{Math.round(bucket.settled_ngn + bucket.pending_ngn).toLocaleString()}
+                </div>
+                <div className="text-[11px] text-ink-faint mt-0.5">
+                  {bucket.jobs_count} job{bucket.jobs_count === 1 ? '' : 's'}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <h2 className="font-display font-semibold text-lg text-ink mt-6">Recent payouts</h2>
         {accessToken && payouts.initialLoading && (

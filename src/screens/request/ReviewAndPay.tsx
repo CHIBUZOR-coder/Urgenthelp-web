@@ -13,16 +13,12 @@ import {
   type InitiatePaymentResponse,
   type PaymentDetailResponse,
 } from '@/lib/api';
-import { extractPaystackAccessCode, resumePaystackTransaction } from '@/lib/paystack';
+import { extractPaystackAccessCode, isMockCheckoutUrl, resumePaystackTransaction } from '@/lib/paystack';
 
 type CheckoutDetails = Pick<
   InitiatePaymentResponse,
   'provider' | 'authorization_url' | 'access_code' | 'amount_ngn' | 'customer_fee_ngn' | 'total_charged_ngn'
 >;
-
-function isMockCheckoutUrl(url: string | null | undefined): boolean {
-  return Boolean(url && url.includes('/mock/'));
-}
 
 function checkoutDetails(payment: PaymentDetailResponse): CheckoutDetails | null {
   if (!payment.authorization_url || isMockCheckoutUrl(payment.authorization_url)) return null;

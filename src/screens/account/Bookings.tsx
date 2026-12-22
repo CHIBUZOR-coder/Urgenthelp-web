@@ -9,9 +9,17 @@ import { useAuth } from '@/context/AuthContext';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { ApiError, getCustomerBookings, getBookingPaymentSummary, type BookingResponse, type BookingStatus, type PaymentStatus } from '@/lib/api';
 import { formatScheduleDisplay } from '@/lib/booking';
+import { isMockCheckoutUrl } from '@/lib/paystack';
 
 const TABS = ['Upcoming', 'Past'] as const;
-const UPCOMING_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress'];
+const UPCOMING_STATUSES: BookingStatus[] = [
+  'requested',
+  'matched',
+  'accepted',
+  'en_route',
+  'in_progress',
+  'awaiting_confirmation',
+];
 const PAST_STATUSES: BookingStatus[] = ['completed', 'cancelled', 'disputed'];
 // Confirmed live against the backend: both reschedule AND cancel are only
 // allowed before a helper is actually on the way — en_route/in_progress are
@@ -19,10 +27,15 @@ const PAST_STATUSES: BookingStatus[] = ['completed', 'cancelled', 'disputed'];
 // with "Cannot transition booking from 'en_route'/'in_progress' to
 // 'cancelled'" once the helper has set off). Shared set, not a coincidence.
 const RESCHEDULABLE_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted'];
+// Matches ReviewAndPay.tsx's real payment-eligibility window (payment can be
+// initiated from 'accepted' on, not just 'in_progress').
+const PAYABLE_STATUSES: BookingStatus[] = ['accepted', 'en_route', 'in_progress'];
 
 function statusBadge(status: BookingStatus) {
   if (status === 'completed') return { text: 'Completed', className: 'bg-panel-2 text-ink-soft' };
-  if (status === 'cancelled' || status === 'disputed') return { text: 'Cancelled', className: 'bg-rose-50 text-rose-700' };
+  if (status === 'awaiting_confirmation') return { text: 'Confirm job', className: 'bg-amber-50 text-amber-800' };
+  if (status === 'disputed') return { text: 'Disputed', className: 'bg-amber-50 text-amber-800' };
+  if (status === 'cancelled') return { text: 'Cancelled', className: 'bg-rose-50 text-rose-700' };
   return { text: 'Confirmed', className: 'bg-success/10 text-success' };
 }
 
@@ -79,7 +92,12 @@ function PaymentStatusBadge({
           Retry
         </button>
       )}
-      {status === 'pending' && authorizationUrl && (
+      {status === 'pending' && authorizationUrl && isMockCheckoutUrl(authorizationUrl) && (
+        <button type="button" onClick={onPay} className="text-brand font-semibold underline">
+          Continue checkout
+        </button>
+      )}
+      {status === 'pending' && authorizationUrl && !isMockCheckoutUrl(authorizationUrl) && (
         <a
           href={authorizationUrl}
           onClick={() => sessionStorage.setItem('urgenthelp_pending_payment_booking', bookingId)}
@@ -111,18 +129,17 @@ export function Bookings() {
 
   const list = usePaginatedList<BookingResponse>({
     resetKey: tab,
-    pageSize: 3,
+    pageSize: 10,
     enabled: Boolean(accessToken),
-    // The backend's status filter is single-value — it can't express "any of
-    // these 5 statuses" in one query — so each page is fetched unfiltered
-    // (real pagination: 3 raw rows per request, never fetch-everything) and
-    // filtered down to this tab's statuses client-side. A page can render
-    // fewer than 3 cards if some of its rows belong to the other tab; this
-    // is an honest consequence of the backend constraint, not a bug. Flagged
-    // to the backend dev: multi-value status filtering would make this exact.
+    // The backend's status filter is single-value, so fetch a larger window
+    // unfiltered and paginate/filter by this tab's statuses client-side —
+    // otherwise a page can under-fill just because some of its raw rows
+    // belonged to the other tab.
     fetchPage: async (page, pageSize) => {
-      const res = await getCustomerBookings({ page, page_size: pageSize }, accessToken!);
-      return { items: res.items.filter((b) => statuses.includes(b.status)), total: res.total };
+      const res = await getCustomerBookings({ page: 1, page_size: 50 }, accessToken!);
+      const filtered = res.items.filter((b) => statuses.includes(b.status));
+      const start = (page - 1) * pageSize;
+      return { items: filtered.slice(start, start + pageSize), total: filtered.length };
     },
   });
 
@@ -131,6 +148,8 @@ export function Bookings() {
     setBookingId(b.id);
     if (b.status === 'requested' || b.status === 'matched') {
       navigate(`/request/waiting-for-helper/${b.id}`);
+    } else if (b.status === 'in_progress' || b.status === 'awaiting_confirmation') {
+      navigate(`/request/in-progress/${b.id}`);
     } else {
       navigate(`/request/tracking/${b.id}`);
     }
@@ -205,10 +224,7 @@ export function Bookings() {
                     {b.address}
                   </div>
                 </button>
-                {/* Payment only surfaces once the helper has actually started the
-                    job — a product decision, not a backend limit (the API itself
-                    allows payment from 'accepted' on). See ReviewAndPay.tsx. */}
-                {accessToken && b.status === 'in_progress' && (
+                {accessToken && PAYABLE_STATUSES.includes(b.status) && (
                   <div className="mt-3">
                     <PaymentStatusBadge
                       bookingId={b.id}
