@@ -1747,3 +1747,76 @@ export interface BookingStatsResponse {
 export function adminGetBookingStats(accessToken: string) {
   return request<BookingStatsResponse>('/api/v1/admin/bookings/stats', {}, accessToken);
 }
+
+// Same endpoint customers/helpers use to fetch their own booking — the
+// backend explicitly allows admin as a third caller (see its OpenAPI
+// description: "Return booking details for the customer, assigned/offered
+// helper, or admin"). Used for the admin booking detail page since there's
+// no dedicated /admin/bookings/{id} endpoint.
+export function adminGetBooking(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(`/api/v1/bookings/${bookingId}`, {}, accessToken);
+}
+
+export interface AdminDisputeItem {
+  id: string;
+  booking_id: string;
+  booking_status: BookingStatus;
+  category_name: string | null;
+  agreed_price: number | null;
+  customer_id: string;
+  customer_name: string | null;
+  helper_id: string | null;
+  helper_name: string | null;
+  opened_by: string;
+  opener_name: string | null;
+  reason: string;
+  details: string;
+  evidence_photo_urls: string[];
+  status: DisputeStatus;
+  resolved_by: string | null;
+  resolution_notes: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedAdminDisputesResponse {
+  items: AdminDisputeItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+function normalizeAdminDispute(d: AdminDisputeItem): AdminDisputeItem {
+  return { ...d, evidence_photo_urls: d.evidence_photo_urls.map((u) => toAbsoluteUrl(u)) };
+}
+
+export function adminListDisputes(
+  params: { status?: DisputeStatus | null; includeAll?: boolean; page?: number; page_size?: number },
+  accessToken: string
+) {
+  const q = new URLSearchParams();
+  if (params.status) q.set('status', params.status);
+  if (params.includeAll) q.set('include_all', 'true');
+  if (params.page) q.set('page', String(params.page));
+  if (params.page_size) q.set('page_size', String(params.page_size));
+  const qs = q.toString();
+  return request<PaginatedAdminDisputesResponse>(
+    `/api/v1/admin/disputes${qs ? `?${qs}` : ''}`,
+    {},
+    accessToken
+  ).then((res) => ({ ...res, items: res.items.map(normalizeAdminDispute) }));
+}
+
+export function adminResolveDispute(
+  disputeId: string,
+  outcome: 'release_to_helper' | 'refund_customer',
+  resolutionNotes: string,
+  accessToken: string
+) {
+  return request<AdminDisputeItem>(
+    `/api/v1/admin/disputes/${disputeId}/resolve`,
+    { method: 'POST', body: JSON.stringify({ outcome, resolution_notes: resolutionNotes }) },
+    accessToken
+  ).then(normalizeAdminDispute);
+}

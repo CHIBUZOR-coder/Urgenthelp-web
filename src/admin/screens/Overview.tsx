@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Spinner } from '@/components/Spinner';
 import { useAdminAuth } from '../AdminAuthContext';
 import { ADMIN_BASE } from '../adminPath';
@@ -50,6 +50,7 @@ function StatTile({
 }
 
 export function AdminOverview() {
+  const navigate = useNavigate();
   const { accessToken } = useAdminAuth();
   const [stats, setStats] = useState<BookingStatsResponse | null>(null);
   const [totalUsers, setTotalUsers] = useState<number | null>(null);
@@ -178,7 +179,11 @@ export function AdminOverview() {
             </thead>
             <tbody>
               {latest.map((b) => (
-                <tr key={b.id} className="border-b border-line last:border-b-0">
+                <tr
+                  key={b.id}
+                  onClick={() => navigate(`${ADMIN_BASE}/bookings/${b.id}`, { state: { booking: b } })}
+                  className="border-b border-line last:border-b-0 hover:bg-panel-2 cursor-pointer"
+                >
                   <td className="px-4 py-3 text-ink">{b.customer_name ?? '—'}</td>
                   <td className="px-4 py-3 text-ink-soft">{b.helper_name ?? '—'}</td>
                   <td className="px-4 py-3 text-ink-soft">{b.category_name ?? '—'}</td>

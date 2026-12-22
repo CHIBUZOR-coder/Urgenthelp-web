@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Spinner } from '@/components/Spinner';
 import { useAdminAuth } from '../AdminAuthContext';
+import { ADMIN_BASE } from '../adminPath';
 import { adminListBookings, ApiError, type AdminBookingItem, type BookingStatus } from '@/lib/api';
 
 const PAGE_SIZE = 20;
 const STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress', 'completed', 'cancelled', 'disputed'];
 
 export function AdminBookings() {
+  const navigate = useNavigate();
   const { accessToken } = useAdminAuth();
   const [bookings, setBookings] = useState<AdminBookingItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -82,7 +85,11 @@ export function AdminBookings() {
           </thead>
           <tbody>
             {bookings.map((b) => (
-              <tr key={b.id} className="border-b border-line last:border-b-0">
+              <tr
+                key={b.id}
+                onClick={() => navigate(`${ADMIN_BASE}/bookings/${b.id}`, { state: { booking: b } })}
+                className="border-b border-line last:border-b-0 hover:bg-panel-2 cursor-pointer"
+              >
                 <td className="px-4 py-3 text-ink">{b.customer_name ?? '—'}</td>
                 <td className="px-4 py-3 text-ink-soft">{b.helper_name ?? '—'}</td>
                 <td className="px-4 py-3 text-ink-soft">{b.category_name ?? '—'}</td>
