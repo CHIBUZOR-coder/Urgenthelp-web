@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Phone, MessageCircle, ShieldCheck, Siren, RefreshCw } from 'lucide-react';
+import { ChevronLeft, Phone, MessageCircle, ShieldCheck, Siren, RefreshCw, Lock, CheckCircle2 } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
-import { getBooking, requestNoShowRematch, ApiError } from '@/lib/api';
+import { getBooking, getBookingPaymentSummary, requestNoShowRematch, ApiError, type PaymentStatus } from '@/lib/api';
 import { notify } from '@/lib/notify';
 import { BookingMap } from '@/components/map/BookingMap';
 
@@ -31,6 +31,11 @@ export function Tracking() {
   // moving position (confirmed against the live API spec), so this map
   // intentionally shows static points rather than a fabricated moving dot.
   const [myPosition, setMyPosition] = useState<{ latitude: number; longitude: number } | null>(null);
+  // Needed for the pay-into-escrow prompt below (amount, button label) —
+  // the rest of this screen only ever needed destination/status from the
+  // booking, not the whole object.
+  const [agreedPrice, setAgreedPrice] = useState<number | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(null);
   const [noShowBusy, setNoShowBusy] = useState(false);
   const [noShowNotice, setNoShowNotice] = useState<string | null>(null);
   const failures = useRef(0);
@@ -56,6 +61,7 @@ export function Tracking() {
       setPersistentError(null);
       setLoaded(true);
       setDestination({ latitude: booking.latitude, longitude: booking.longitude });
+      setAgreedPrice(booking.agreed_price);
       const acceptedOffer =
         Array.isArray(booking.offers) &&
         booking.offers.some(
@@ -116,6 +122,33 @@ export function Tracking() {
       { timeout: 4000 }
     );
   }, []);
+
+  // Surfaces the pay-into-escrow prompt right here instead of leaving the
+  // customer to discover it in the Bookings list — matches the backend's
+  // own gate (helper can't go en-route until this is paid). 404s (no
+  // payment record exists yet, i.e. never initiated) count as unpaid rather
+  // than an error.
+  useEffect(() => {
+    if (!accessToken || !bookingId || serverStatus !== 'accepted' || cancelled) return;
+    let active = true;
+    function checkPayment() {
+      getBookingPaymentSummary(bookingId!, accessToken!)
+        .then((summary) => {
+          if (active) setPaymentStatus(summary.payment.status);
+        })
+        .catch(() => {
+          if (active) setPaymentStatus(null);
+        });
+    }
+    checkPayment();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') checkPayment();
+    }, 10000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [accessToken, bookingId, serverStatus, cancelled]);
 
   function retry() {
     failures.current = 0;
@@ -215,13 +248,50 @@ export function Tracking() {
           </div>
         ) : null}
 
-        {serverStatus === 'accepted' && (
-          <div className="bg-panel-2 rounded-card-lg p-3.5 mt-5">
-            <p className="text-ink-soft text-sm">Helper taking too long to head over?</p>
-            {noShowNotice && <p aria-live="polite" className="text-amber-700 text-sm mt-1.5">{noShowNotice}</p>}
-            <button onClick={handleNoShow} disabled={noShowBusy} className="text-brand font-semibold text-sm mt-1.5 disabled:opacity-50">
-              {noShowBusy ? 'Checking…' : 'Find me another helper'}
-            </button>
+        {serverStatus === 'accepted' && loaded && (
+          <div className="bg-panel-2 border border-line rounded-card-lg p-4 mt-5">
+            {paymentStatus === 'paid' ? (
+              <>
+                <div className="flex items-center gap-2.5 text-emerald-700 font-semibold text-sm">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>
+                    Escrow funded{agreedPrice != null ? ` (₦${agreedPrice.toLocaleString()})` : ''} — waiting for{' '}
+                    {helperFirst} to head over
+                  </span>
+                </div>
+                <p className="text-ink-soft text-xs mt-1.5">
+                  Your payment is held safely until you confirm the job is done.
+                </p>
+                {noShowNotice && <p aria-live="polite" className="text-amber-700 text-xs mt-2">{noShowNotice}</p>}
+                <button
+                  onClick={handleNoShow}
+                  disabled={noShowBusy}
+                  className="mt-2 text-brand font-semibold text-xs disabled:opacity-50"
+                >
+                  {noShowBusy ? 'Checking…' : "Helper taking too long? Find me another helper"}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 text-ink font-semibold text-sm">
+                  <Lock className="w-4 h-4 text-brand shrink-0" />
+                  <span>Fund escrow to dispatch {helperFirst}</span>
+                </div>
+                <p className="text-ink-soft text-xs mt-1">
+                  Pay into escrow now so your helper can head over. Funds are only released after you confirm the
+                  job is done.
+                </p>
+                {bookingId && (
+                  <button
+                    onClick={() => navigate(`/request/review/${encodeURIComponent(bookingId)}`)}
+                    className="btn btn-primary w-full mt-3 gap-2"
+                  >
+                    <Lock className="w-4 h-4" />
+                    Pay{agreedPrice != null ? ` ₦${agreedPrice.toLocaleString()}` : ''} into escrow
+                  </button>
+                )}
+              </>
+            )}
           </div>
         )}
 
