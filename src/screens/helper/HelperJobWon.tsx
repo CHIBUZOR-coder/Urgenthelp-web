@@ -6,7 +6,7 @@ import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
 import { useLatestNotification } from '@/context/NotificationsContext';
-import { getBooking, getBookingPaymentSummary, type BookingResponse, type PaymentStatus } from '@/lib/api';
+import { getBooking, getBookingPaymentSummary, ApiError, type BookingResponse, type PaymentStatus } from '@/lib/api';
 
 export function HelperJobWon() {
   const navigate = useNavigate();
@@ -16,6 +16,13 @@ export function HelperJobWon() {
   const [booking, setBooking] = useState<BookingResponse | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  // The backend revokes the helper's access entirely once the customer
+  // cancels (confirmed live: getBooking then 403s with "You do not have
+  // access to this booking" instead of returning a 'cancelled' status) —
+  // same finding HelperNavigate.tsx already relies on. Previously this was
+  // caught and swallowed into `null`, leaving the screen stuck showing
+  // stale pre-cancellation data and "Waiting for escrow payment…" forever.
+  const [unavailable, setUnavailable] = useState(false);
 
   const refreshState = useCallback(async () => {
     if (!accessToken || !bookingId) {
@@ -24,10 +31,17 @@ export function HelperJobWon() {
     }
     try {
       const [b, summary] = await Promise.all([
-        getBooking(bookingId, accessToken).catch(() => null),
+        getBooking(bookingId, accessToken)
+          .then((res) => ({ ok: true as const, res }))
+          .catch((err) => ({ ok: false as const, err })),
         getBookingPaymentSummary(bookingId, accessToken).catch(() => null),
       ]);
-      if (b) setBooking(b);
+      if (b.ok) {
+        setBooking(b.res);
+        if (b.res.status === 'cancelled' || b.res.status === 'disputed') setUnavailable(true);
+      } else if (b.err instanceof ApiError && (b.err.status === 403 || b.err.status === 404)) {
+        setUnavailable(true);
+      }
       setPaymentStatus(summary?.payment.status ?? null);
     } finally {
       setLoading(false);
@@ -64,6 +78,19 @@ export function HelperJobWon() {
       <FlowScreenShell>
         <div className="flex-1 flex items-center justify-center">
           <Spinner className="w-6 h-6 text-brand" />
+        </div>
+      </FlowScreenShell>
+    );
+  }
+
+  if (unavailable) {
+    return (
+      <FlowScreenShell>
+        <div className="px-5 md:px-8 pt-10 flex-1 flex flex-col items-center text-center">
+          <p className="text-ink-soft text-base">This job is no longer available — it may have been cancelled.</p>
+          <button onClick={() => navigate('/helper/home')} className="btn btn-primary w-full mt-6">
+            Back to home
+          </button>
         </div>
       </FlowScreenShell>
     );
