@@ -7,7 +7,7 @@ import { LocationPicker, type LocationValue } from '@/components/location/Locati
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import { getServiceCategory, type ServiceCategoryConfig } from '@/data/serviceCategories';
-import { getCategories, createBooking, ApiError } from '@/lib/api';
+import { getCategories, estimateBookingPrice, ApiError } from '@/lib/api';
 import { toScheduledAt } from '@/lib/booking';
 
 // CreateBookingRequest has no structured fields for the issue type / room
@@ -93,13 +93,14 @@ export function WhenAndWhere() {
     bedrooms,
     bathrooms,
     extras,
-    setBooking,
+    setPendingEstimate,
   } = useBookingRequest();
   const { accessToken, profile } = useAuth();
   const config = getServiceCategory(category);
   const issue = config.issueOptions.find((o) => o.id === issueId) ?? config.issueOptions[0];
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [location, setLocation] = useState<LocationValue | null>(() =>
     profile?.address && profile?.latitude != null && profile?.longitude != null
       ? { address: profile.address, latitude: profile.latitude, longitude: profile.longitude }
@@ -139,37 +140,62 @@ export function WhenAndWhere() {
       setError('Please set where you need help before continuing.');
       return;
     }
+
+    const urgency = when === 'asap' ? ('urgent' as const) : ('standard' as const);
+    const durationHours = issue?.durationHours ?? 2;
+    const scheduledAt =
+      when === 'schedule' && selectedDateValue && selectedTimeValue
+        ? toScheduledAt(selectedDateValue, selectedTimeValue)
+        : null;
+
+    if (scheduledAt && new Date(scheduledAt).getTime() < Date.now() - 5 * 60 * 1000) {
+      setError(null);
+      setScheduleError('That time has already passed — pick a later time or switch to As soon as possible.');
+      return;
+    }
+
     setError(null);
+    setScheduleError(null);
     setCreating(true);
     try {
       const categories = await getCategories();
       const apiCategory = categories.find((c) => c.slug === config.slug);
       if (!apiCategory) throw new Error(`The ${config.headerTitle} service is not available right now.`);
 
-      const request = {
-        category_id: apiCategory.id,
-        // Matching runs on latitude/longitude, not this text (confirmed
-        // live) — so a resolution failure shouldn't block requesting help,
-        // just be honest that the label is unconfirmed rather than passing
-        // off a guess as a real address.
-        address: location.address ?? 'Current location (exact address unavailable)',
-        latitude: location.latitude,
-        longitude: location.longitude,
-        urgency: when === 'asap' ? ('urgent' as const) : ('standard' as const),
-        duration_hours: issue?.durationHours ?? 2,
-        matching_mode: 'manual' as const,
-        notes: buildNotes(config, { issueId, bedrooms, bathrooms, extras, when, selectedDate, selectedTime }),
-        scheduled_at:
-          when === 'schedule' && selectedDateValue && selectedTimeValue
-            ? toScheduledAt(selectedDateValue, selectedTimeValue)
-            : null,
-      };
-      const booking = await createBooking(request, accessToken);
-      setBooking(booking.id, booking.price_range, request);
+      const estimate = await estimateBookingPrice(
+        { category_id: apiCategory.id, urgency, duration_hours: durationHours, scheduled_at: scheduledAt },
+        accessToken
+      );
+
+      setPendingEstimate(
+        {
+          category_id: apiCategory.id,
+          // Matching runs on latitude/longitude, not this text (confirmed
+          // live) — so a resolution failure shouldn't block requesting help,
+          // just be honest that the label is unconfirmed rather than passing
+          // off a guess as a real address.
+          address: location.address ?? 'Current location (exact address unavailable)',
+          latitude: location.latitude,
+          longitude: location.longitude,
+          urgency,
+          duration_hours: durationHours,
+          matching_mode: 'manual',
+          notes: buildNotes(config, { issueId, bedrooms, bathrooms, extras, when, selectedDate, selectedTime }),
+          scheduled_at: scheduledAt,
+        },
+        estimate
+      );
       navigate('/request/fair-price');
     } catch (err) {
-      if (err instanceof ApiError || err instanceof Error) setError(err.message);
-      else setError('Could not create your request. Please try again.');
+      if (err instanceof ApiError || err instanceof Error) {
+        if (/scheduled_at|in the past/i.test(err.message)) {
+          setScheduleError('That time has already passed — pick a later time or switch to As soon as possible.');
+        } else {
+          setError(err.message);
+        }
+      } else {
+        setError('Could not estimate your fair price. Please try again.');
+      }
     } finally {
       setCreating(false);
     }
@@ -277,6 +303,8 @@ export function WhenAndWhere() {
               <Clock className="w-4 h-4 shrink-0" />
               {issue?.name ?? 'A job like this'} takes about {issue?.durationHours ?? 2} hour{issue?.durationHours === 1 ? '' : 's'}.
             </div>
+
+            {scheduleError && <p aria-live="polite" className="text-red-600 text-sm mt-3">{scheduleError}</p>}
           </>
         )}
 
@@ -307,7 +335,7 @@ export function WhenAndWhere() {
           <button type="submit" disabled={creating || !location} className="btn btn-primary w-full disabled:opacity-60">
             {creating ? (
               <>
-                <Spinner className="w-4 h-4" /> Creating request…
+                <Spinner className="w-4 h-4" /> Checking fair price…
               </>
             ) : (
               'See fair price'

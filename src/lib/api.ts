@@ -801,6 +801,31 @@ export interface PriceRange {
   confidence: 'high' | 'medium' | 'low';
 }
 
+export interface EstimateBookingPriceRequest {
+  category_id: string;
+  urgency?: 'standard' | 'urgent';
+  duration_hours?: number;
+  scheduled_at?: string | null;
+}
+
+export interface EstimateBookingPriceResponse {
+  price_range: PriceRange;
+  offer_min: number;
+  offer_max: number;
+}
+
+// Previews pricing before a booking exists — lets FairPrice.tsx show (and
+// let the customer adjust) the real price up front, so createBooking() only
+// ever runs once with the final price already attached, instead of creating
+// a booking and recreating it again if the price changes.
+export function estimateBookingPrice(payload: EstimateBookingPriceRequest, accessToken: string) {
+  return request<EstimateBookingPriceResponse>(
+    '/api/v1/bookings/estimate',
+    { method: 'POST', body: JSON.stringify(payload) },
+    accessToken
+  );
+}
+
 export interface CreateBookingRequest {
   category_id: string;
   address: string;

@@ -1,9 +1,56 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { MatchCandidate } from '@/types';
-import type { CreateBookingRequest, PriceRange } from '@/lib/api';
+import type { CreateBookingRequest, EstimateBookingPriceResponse, PriceRange } from '@/lib/api';
 import { DEFAULT_CATEGORY, getServiceCategory } from '@/data/serviceCategories';
 
 export type PaymentMethod = 'card' | 'wallet' | 'cash';
+// The booking payload before a final price is attached — see
+// setPendingEstimate below.
+export type BookingDraft = Omit<CreateBookingRequest, 'customer_offer_price'>;
+
+export const BOOKING_TIME_SLOTS = [
+  { label: '8:00 AM', value: '08:00' },
+  { label: '9:00 AM', value: '09:00' },
+  { label: '10:00 AM', value: '10:00' },
+  { label: '12:00 PM', value: '12:00' },
+  { label: '2:00 PM', value: '14:00' },
+  { label: '4:00 PM', value: '16:00' },
+  { label: '6:00 PM', value: '18:00' },
+] as const;
+
+function formatDateLabel(d: Date): string {
+  return d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+function formatDateValue(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Picks the first time slot at least an hour from now, or tomorrow 9:00 AM
+// if every slot today has already passed — so the default never submits a
+// morning slot that's already behind us just because it's now the afternoon.
+export function getDefaultSchedule(now: Date = new Date()) {
+  const minLeadMs = now.getTime() + 60 * 60 * 1000;
+  for (const slot of BOOKING_TIME_SLOTS) {
+    const [h, m] = slot.value.split(':').map(Number);
+    const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
+    if (candidate.getTime() >= minLeadMs) {
+      return {
+        selectedDate: formatDateLabel(now),
+        selectedDateValue: formatDateValue(now),
+        selectedTime: slot.label,
+        selectedTimeValue: slot.value,
+      };
+    }
+  }
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return {
+    selectedDate: formatDateLabel(tomorrow),
+    selectedDateValue: formatDateValue(tomorrow),
+    selectedTime: '9:00 AM',
+    selectedTimeValue: '09:00',
+  };
+}
 
 interface BookingRequestState {
   category: string;
@@ -32,22 +79,21 @@ interface BookingRequestState {
   selectedHelper: MatchCandidate | null;
   paymentMethod: PaymentMethod;
   // Real backend state for the booking created via POST /api/v1/bookings —
-  // null until WhenAndWhere's submit creates it.
+  // null until FairPrice's "Find helpers" submits it (see setBooking below).
   bookingId: string | null;
+  // The booking payload priced via POST /bookings/estimate but not yet
+  // created — set by WhenAndWhere, consumed (and cleared) by FairPrice's
+  // single real createBooking() call once the final price is chosen.
+  pendingBookingDraft: BookingDraft | null;
   priceRange: PriceRange | null;
-  // The customer's own chosen price within [priceRange.minimum, .maximum] —
-  // defaults to .recommended once priceRange arrives. CreateBookingRequest
-  // now accepts this as customer_offer_price (live 2026-12-13), but there's
-  // still no endpoint to edit an existing booking's price — so applying an
-  // adjustment means creating the booking again with this value set (see
-  // FairPrice.tsx), using lastBookingRequest below to replay the exact same
-  // real payload rather than reconstructing/guessing it.
+  // ±30% offer bounds around priceRange.recommended, as returned by the
+  // estimate endpoint — enforced client-side too so a customer sees the
+  // real constraint before the backend would reject it.
+  offerMin: number | null;
+  offerMax: number | null;
+  // The customer's own chosen price within [offerMin, offerMax] — defaults
+  // to priceRange.recommended.
   offeredPrice: number | null;
-  // The exact payload used for the most recent createBooking() call (minus
-  // customer_offer_price) — kept so FairPrice.tsx can recreate the booking
-  // with an adjusted price using the real original request, never a
-  // client-side reconstruction of it.
-  lastBookingRequest: CreateBookingRequest | null;
   candidates: MatchCandidate[];
 }
 
@@ -61,7 +107,8 @@ interface BookingRequestContextValue extends BookingRequestState {
   ) => void;
   selectHelper: (helper: MatchCandidate) => void;
   setPaymentMethod: (method: PaymentMethod) => void;
-  setBooking: (bookingId: string, priceRange: PriceRange, request: CreateBookingRequest) => void;
+  setPendingEstimate: (draft: BookingDraft, estimate: EstimateBookingPriceResponse) => void;
+  setBooking: (bookingId: string, priceRange: PriceRange) => void;
   setBookingId: (bookingId: string) => void;
   setOfferedPrice: (price: number) => void;
   setCandidates: (candidates: MatchCandidate[]) => void;
@@ -70,7 +117,7 @@ interface BookingRequestContextValue extends BookingRequestState {
 
 function initialStateFor(category: string): BookingRequestState {
   const config = getServiceCategory(category);
-  const today = new Date();
+  const defaultSchedule = getDefaultSchedule();
   return {
     category: config.key,
     issueId: config.issueOptions[0]?.id ?? '',
@@ -79,19 +126,19 @@ function initialStateFor(category: string): BookingRequestState {
     extras: [],
     photos: [],
     when: 'schedule',
-    // A real, valid default (today, not a stale mock date that could be in
-    // the past) so submitting without touching the picker still works.
-    selectedDate: today.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }),
-    selectedTime: '9:00 AM',
-    selectedDateValue: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`,
-    selectedTimeValue: '09:00',
+    selectedDate: defaultSchedule.selectedDate,
+    selectedTime: defaultSchedule.selectedTime,
+    selectedDateValue: defaultSchedule.selectedDateValue,
+    selectedTimeValue: defaultSchedule.selectedTimeValue,
     repeatBooking: false,
     selectedHelper: null,
     paymentMethod: 'card',
     bookingId: null,
+    pendingBookingDraft: null,
     priceRange: null,
+    offerMin: null,
+    offerMax: null,
     offeredPrice: null,
-    lastBookingRequest: null,
     candidates: [],
   };
 }
@@ -141,8 +188,18 @@ export function BookingRequestProvider({ children }: { children: ReactNode }) {
     setSchedule: (fields) => setState((s) => ({ ...s, ...fields })),
     selectHelper: (selectedHelper) => setState((s) => ({ ...s, selectedHelper })),
     setPaymentMethod: (paymentMethod) => setState((s) => ({ ...s, paymentMethod })),
-    setBooking: (bookingId, priceRange, request) =>
-      setState((s) => ({ ...s, bookingId, priceRange, offeredPrice: priceRange.recommended, lastBookingRequest: request })),
+    setPendingEstimate: (pendingBookingDraft, estimate) =>
+      setState((s) => ({
+        ...s,
+        bookingId: null,
+        pendingBookingDraft,
+        priceRange: estimate.price_range,
+        offerMin: estimate.offer_min,
+        offerMax: estimate.offer_max,
+        offeredPrice: estimate.price_range.recommended,
+      })),
+    setBooking: (bookingId, priceRange) =>
+      setState((s) => ({ ...s, bookingId, pendingBookingDraft: null, priceRange, offeredPrice: priceRange.recommended })),
     setBookingId: (bookingId) => setState((s) => ({ ...s, bookingId })),
     setOfferedPrice: (offeredPrice) => setState((s) => ({ ...s, offeredPrice })),
     setCandidates: (candidates) => setState((s) => ({ ...s, candidates })),
