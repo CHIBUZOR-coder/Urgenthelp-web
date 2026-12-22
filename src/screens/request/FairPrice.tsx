@@ -81,6 +81,19 @@ export function FairPrice() {
   const allowedMin = offerMin ?? Math.round(recommended * 0.7);
   const allowedMax = offerMax ?? Math.round(recommended * 1.3);
 
+  // Drives the draggable slider below — clamped so a value typed directly
+  // into the offer field (validated on submit, not per keystroke) never
+  // hands the native range input an out-of-bounds value. Falls back to the
+  // recommended price while the field is empty, same as the placeholder.
+  const parsedOfferForSlider = Number(offerInput);
+  const sliderValue =
+    offerInput.trim() !== '' && Number.isFinite(parsedOfferForSlider)
+      ? Math.min(Math.max(parsedOfferForSlider, allowedMin), allowedMax)
+      : recommended;
+  const sliderRangeSpan = Math.max(1, allowedMax - allowedMin);
+  const sliderFillPercent = ((sliderValue - allowedMin) / sliderRangeSpan) * 100;
+  const recommendedPercent = ((recommended - allowedMin) / sliderRangeSpan) * 100;
+
   const roomsText = categoryConfig.hasRoomCounts
     ? ` · ${bedrooms} bedroom${bedrooms === '1' ? '' : 's'} · ${bathrooms} bathroom${bathrooms === 1 ? '' : 's'}`
     : '';
@@ -178,11 +191,24 @@ export function FairPrice() {
         </div>
 
         <div className="relative h-10 mt-2">
-          <div className="absolute left-0 right-0 top-2 h-2 rounded-pill bg-line" />
-          <div className="absolute top-2 h-2 rounded-pill bg-brand" style={{ left: '26%', width: '49%' }} />
-          <div className="absolute top-0 w-5 h-5 rounded-full bg-white border-4 border-brand" style={{ left: '47%' }} />
+          <input
+            type="range"
+            aria-label="Your offer price"
+            className="fair-price-slider absolute inset-x-0 top-2 w-full"
+            min={allowedMin}
+            max={allowedMax}
+            step={1}
+            value={sliderValue}
+            onChange={(e) => setOfferInput(e.target.value)}
+            style={{ background: `linear-gradient(to right, #1E4BB8 ${sliderFillPercent}%, #E5E7EB ${sliderFillPercent}%)` }}
+          />
           <span className="absolute left-0 top-[26px] text-xs text-ink-soft">₦{allowedMin.toLocaleString()}</span>
-          <span className="absolute top-[26px] text-xs text-ink-soft" style={{ left: '43%' }}>Typical</span>
+          <span
+            className="absolute top-[26px] text-xs text-ink-soft -translate-x-1/2"
+            style={{ left: `${recommendedPercent}%` }}
+          >
+            Typical
+          </span>
           <span className="absolute right-0 top-[26px] text-xs text-ink-soft">₦{allowedMax.toLocaleString()}</span>
         </div>
 
