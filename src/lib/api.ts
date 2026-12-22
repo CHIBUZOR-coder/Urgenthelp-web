@@ -851,6 +851,18 @@ export function markBookingEnRoute(bookingId: string, accessToken: string) {
   return request<BookingResponse>(`/api/v1/bookings/${bookingId}/en-route`, { method: 'POST' }, accessToken);
 }
 
+// Live-confirmed 2026-12-22: only valid while status === 'accepted' (not
+// 'en_route' — the error message is explicit: "No-show rematch is only
+// available while a booking is 'accepted'"). A short grace period applies
+// after acceptance before the backend will allow it — calling too early
+// 409s with code BOOKING_NO_SHOW_GRACE_ACTIVE, which the caller should
+// surface rather than treat as a hard failure. Reopens the booking for
+// rematching (back to 'matched') with the customer's escrow payment intact,
+// so they don't have to cancel and start a fresh booking/payment.
+export function requestNoShowRematch(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/no-show-rematch`, { method: 'POST' }, accessToken);
+}
+
 export function startBooking(bookingId: string, accessToken: string) {
   return request<BookingResponse>(`/api/v1/bookings/${bookingId}/start`, { method: 'POST' }, accessToken);
 }

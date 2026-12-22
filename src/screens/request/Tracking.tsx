@@ -6,7 +6,7 @@ import { Spinner } from '@/components/Spinner';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
-import { getBooking, ApiError } from '@/lib/api';
+import { getBooking, requestNoShowRematch, ApiError } from '@/lib/api';
 import { notify } from '@/lib/notify';
 import { BookingMap } from '@/components/map/BookingMap';
 
@@ -31,6 +31,8 @@ export function Tracking() {
   // moving position (confirmed against the live API spec), so this map
   // intentionally shows static points rather than a fabricated moving dot.
   const [myPosition, setMyPosition] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [noShowBusy, setNoShowBusy] = useState(false);
+  const [noShowNotice, setNoShowNotice] = useState<string | null>(null);
   const failures = useRef(0);
   const inFlight = useRef(false);
   const stopped = useRef(false);
@@ -121,6 +123,24 @@ export function Tracking() {
     setPollPaused(false);
   }
 
+  async function handleNoShow() {
+    if (!accessToken || !bookingId) return;
+    setNoShowBusy(true);
+    setNoShowNotice(null);
+    try {
+      await requestNoShowRematch(bookingId, accessToken);
+      stopAndNavigate(`/request/waiting-for-helper/${bookingId}`);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'BOOKING_NO_SHOW_GRACE_ACTIVE') {
+        setNoShowNotice('Your helper may still be getting ready to head over — try again in a few minutes.');
+      } else {
+        setNoShowNotice(err instanceof ApiError ? err.message : 'Could not start a rematch. Please try again.');
+      }
+    } finally {
+      setNoShowBusy(false);
+    }
+  }
+
   if (cancelled) {
     return (
       <FlowScreenShell>
@@ -194,6 +214,16 @@ export function Tracking() {
             <p className="text-ink-soft text-sm flex items-center gap-2"><Spinner className="w-4 h-4" /> Checking live booking status</p>
           </div>
         ) : null}
+
+        {serverStatus === 'accepted' && (
+          <div className="bg-panel-2 rounded-card-lg p-3.5 mt-5">
+            <p className="text-ink-soft text-sm">Helper taking too long to head over?</p>
+            {noShowNotice && <p aria-live="polite" className="text-amber-700 text-sm mt-1.5">{noShowNotice}</p>}
+            <button onClick={handleNoShow} disabled={noShowBusy} className="text-brand font-semibold text-sm mt-1.5 disabled:opacity-50">
+              {noShowBusy ? 'Checking…' : 'Find me another helper'}
+            </button>
+          </div>
+        )}
 
         <div className="mt-auto pt-8 flex items-center justify-center gap-5">
           <button onClick={() => navigate('/request/safety')} className="flex items-center gap-1.5 text-ink-soft font-semibold text-sm"><Siren className="w-4 h-4" /> Safety</button>
