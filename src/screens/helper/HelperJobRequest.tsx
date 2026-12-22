@@ -70,6 +70,24 @@ export function HelperJobRequest() {
       getBooking(bookingId!, accessToken!)
         .then((b) => {
           if (cancelled || actingOrDone.current) return;
+          // Once a counter is sent, check this helper's own offer before the
+          // generic status gate below — accepting a counter-offer advances
+          // the booking straight from 'matched' to 'accepted', which the
+          // generic check would otherwise misread as the job having been
+          // cancelled or taken by someone else, masking the actual win.
+          if (counterSent) {
+            const myOffer = b.offers.find((o) => o.helper_id === profile?.id);
+            if (myOffer?.status === 'accepted') {
+              clearOutstandingCounterOffer();
+              navigate(`/helper/job-won/${bookingId}`);
+              return;
+            }
+            if (myOffer && ['declined', 'superseded', 'expired'].includes(myOffer.status)) {
+              clearOutstandingCounterOffer();
+              navigate('/helper/not-chosen');
+              return;
+            }
+          }
           if (b.status !== 'matched' && b.status !== 'requested') {
             setBooking(null);
             setError('This job is no longer available — it may have been cancelled or taken by another helper.');
@@ -82,19 +100,6 @@ export function HelperJobRequest() {
           // showing once the helper is already looking right at it.
           const pjCtx = pendingJobCtxRef.current;
           if (pjCtx?.pendingJob?.id === b.id) pjCtx.markSeen();
-          // Once a counter is sent, the booking itself stays 'matched' (the
-          // customer hasn't decided yet) — what to watch instead is this
-          // helper's own offer moving to a final state.
-          if (counterSent) {
-            const myOffer = b.offers.find((o) => o.helper_id === profile?.id);
-            if (myOffer?.status === 'accepted') {
-              clearOutstandingCounterOffer();
-              navigate(`/helper/job-won/${bookingId}`);
-            } else if (myOffer && ['declined', 'superseded', 'expired'].includes(myOffer.status)) {
-              clearOutstandingCounterOffer();
-              navigate('/helper/not-chosen');
-            }
-          }
         })
         .catch((err) => {
           if (cancelled || actingOrDone.current) return;
