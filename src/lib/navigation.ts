@@ -1,7 +1,6 @@
-/**
- * Pure external navigation deep-link builders for turn-by-turn handoff (AD-7).
- * Rejects Null Island (0, 0), NaN/Infinity, and out-of-range WGS84 coordinates.
- */
+// Pure external navigation deep-link builders for handing a job address off
+// to Google Maps/Waze for turn-by-turn directions. Rejects Null Island
+// (0, 0), NaN/Infinity, and out-of-range WGS84 coordinates.
 
 export function isValidNavCoordinate(latitude: number, longitude: number): boolean {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {

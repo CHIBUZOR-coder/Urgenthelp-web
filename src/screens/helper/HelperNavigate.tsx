@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Phone, MessageCircle } from 'lucide-react';
+import { ChevronLeft, Phone, MessageCircle, Navigation, ExternalLink } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
 import { getBooking, markBookingEnRoute, startBooking, ApiError, type BookingResponse, type BookingStatus } from '@/lib/api';
 import { BookingMap } from '@/components/map/BookingMap';
+import { buildGoogleMapsNavUrl, buildWazeNavUrl } from '@/lib/navigation';
 
 export function HelperNavigate() {
   const navigate = useNavigate();
@@ -22,6 +23,8 @@ export function HelperNavigate() {
   // Guards against React StrictMode's dev-mode double-invoke firing this
   // effect's network call twice and racing itself.
   const enRouteFired = useRef(false);
+  const googleMapsUrl = booking ? buildGoogleMapsNavUrl(booking.latitude, booking.longitude) : null;
+  const wazeUrl = booking ? buildWazeNavUrl(booking.latitude, booking.longitude) : null;
 
   // Reaching this screen is the "I'm heading there now" moment — fire
   // en-route immediately rather than requiring a separate confirmation tap.
@@ -162,6 +165,36 @@ export function HelperNavigate() {
             <MessageCircle className="w-5 h-5" />
           </button>
         </div>
+
+        {(googleMapsUrl || wazeUrl) && (
+          <div className="mt-4 flex flex-col gap-2">
+            {googleMapsUrl && (
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost w-full flex items-center justify-center gap-2"
+              >
+                <Navigation className="w-4 h-4" aria-hidden="true" />
+                <span>Navigate in Google Maps</span>
+              </a>
+            )}
+            {wazeUrl && (
+              <div className="text-center text-xs text-ink-soft">
+                Prefer another app?{' '}
+                <a
+                  href={wazeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-ink-soft hover:text-ink underline underline-offset-2"
+                >
+                  <span>Open in Waze</span>
+                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                </a>
+              </div>
+            )}
+          </div>
+        )}
 
         {error && <p aria-live="polite" className="text-red-600 text-sm mt-4">{error}</p>}
 
