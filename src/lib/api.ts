@@ -672,6 +672,21 @@ export function getHelperEarnings(accessToken: string) {
   return request<HelperEarningsResponse>('/api/v1/helpers/me/earnings', {}, accessToken);
 }
 
+export interface HelperStatsResponse {
+  avg_rating: number;
+  reviews_count: number;
+  completed_jobs_count: number;
+  trust_score: number;
+  on_time_rate: number | null;
+  on_time_jobs_sample: number;
+  is_available: boolean;
+  is_id_verified: boolean;
+}
+
+export function getHelperStats(accessToken: string) {
+  return request<HelperStatsResponse>('/api/v1/helpers/me/stats', {}, accessToken);
+}
+
 // --- Bookings (helper side only for now — customer-side create/match/select
 // comes in a later pass) ---
 

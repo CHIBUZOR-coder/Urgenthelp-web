@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronRight, BadgeCheck, IdCard, MapPin, Landmark, Tag, Bell, Headset, LogOut, Download } from 'lucide-react';
 import { AppShell, HELPER_NAV_ITEMS } from '@/components/shell/AppShell';
 import { EditableAvatar } from '@/components/EditableAvatar';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
+import { getHelperStats, type HelperStatsResponse } from '@/lib/api';
 
 const ROWS: { icon: typeof IdCard; label: string; to?: string }[] = [
   { icon: IdCard, label: 'Personal info', to: '/helper/personal-info' },
@@ -19,6 +21,7 @@ export function HelperProfilePage() {
   const navigate = useNavigate();
   const { displayName, phone } = useHelperJob();
   const {
+    accessToken,
     clearTokens,
     fullName: authFullName,
     phone: profilePhone,
@@ -29,6 +32,27 @@ export function HelperProfilePage() {
   } = useAuth();
   const displayFullName = authFullName || displayName || 'Your profile';
   const displayPhone = profilePhone || phone || lastKnownPhone || '';
+
+  const [stats, setStats] = useState<HelperStatsResponse | null>(null);
+  useEffect(() => {
+    if (!accessToken) {
+      setStats(null);
+      return;
+    }
+    let cancelled = false;
+    getHelperStats(accessToken)
+      .then((res) => {
+        if (!cancelled) setStats(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken]);
+
+  const ratingLabel = stats == null ? '—' : stats.reviews_count > 0 ? stats.avg_rating.toFixed(1) : 'New';
+  const jobsLabel = stats == null ? '—' : String(stats.completed_jobs_count);
+  const onTimeLabel = stats == null ? '—' : stats.on_time_rate != null ? `${Math.round(stats.on_time_rate)}%` : 'New';
 
   return (
     <AppShell items={HELPER_NAV_ITEMS}>
@@ -55,15 +79,15 @@ export function HelperProfilePage() {
 
         <div className="grid grid-cols-3 gap-2 mt-4 max-w-sm">
           <div className="bg-panel border border-line rounded-2xl py-3.5 text-center">
-            <div className="font-display font-semibold text-xl text-ink">4.9</div>
+            <div className="font-display font-semibold text-xl text-ink">{ratingLabel}</div>
             <div className="text-xs text-ink-soft mt-0.5">Rating</div>
           </div>
           <div className="bg-panel border border-line rounded-2xl py-3.5 text-center">
-            <div className="font-display font-semibold text-xl text-ink">212</div>
+            <div className="font-display font-semibold text-xl text-ink">{jobsLabel}</div>
             <div className="text-xs text-ink-soft mt-0.5">Jobs done</div>
           </div>
           <div className="bg-panel border border-line rounded-2xl py-3.5 text-center">
-            <div className="font-display font-semibold text-xl text-ink">98%</div>
+            <div className="font-display font-semibold text-xl text-ink">{onTimeLabel}</div>
             <div className="text-xs text-ink-soft mt-0.5">On time</div>
           </div>
         </div>
