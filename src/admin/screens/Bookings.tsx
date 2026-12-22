@@ -1,25 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Spinner } from '@/components/Spinner';
 import { useAdminAuth } from '../AdminAuthContext';
-import { adminListBookings, adminGetBookingStats, ApiError, type AdminBookingItem, type BookingStatsResponse, type BookingStatus } from '@/lib/api';
+import { adminListBookings, ApiError, type AdminBookingItem, type BookingStatus } from '@/lib/api';
 
 const PAGE_SIZE = 20;
 const STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress', 'completed', 'cancelled', 'disputed'];
 
 export function AdminBookings() {
   const { accessToken } = useAdminAuth();
-  const [stats, setStats] = useState<BookingStatsResponse | null>(null);
   const [bookings, setBookings] = useState<AdminBookingItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<BookingStatus | ''>('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!accessToken) return;
-    adminGetBookingStats(accessToken).catch(() => {}).then((res) => res && setStats(res));
-  }, [accessToken]);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -48,31 +42,7 @@ export function AdminBookings() {
     <div className="p-6 max-w-5xl">
       <h1 className="font-display font-semibold text-xl text-ink">Bookings</h1>
 
-      {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
-          <div className="bg-panel border border-line rounded-card-lg p-4">
-            <div className="text-ink-faint text-xs">Total bookings</div>
-            <div className="text-ink font-display font-semibold text-xl mt-1">{stats.total_bookings}</div>
-          </div>
-          <div className="bg-panel border border-line rounded-card-lg p-4">
-            <div className="text-ink-faint text-xs">Completed</div>
-            <div className="text-ink font-display font-semibold text-xl mt-1">{stats.counts_by_status.completed ?? 0}</div>
-          </div>
-          <div className="bg-panel border border-line rounded-card-lg p-4">
-            <div className="text-ink-faint text-xs">Last 7 days</div>
-            <div className="text-ink font-display font-semibold text-xl mt-1">{stats.weekly_comparison.current_7d_count}</div>
-          </div>
-          <div className="bg-panel border border-line rounded-card-lg p-4">
-            <div className="text-ink-faint text-xs">7-day change</div>
-            <div className={`font-display font-semibold text-xl mt-1 ${stats.weekly_comparison.delta >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-              {stats.weekly_comparison.delta >= 0 ? '+' : ''}
-              {stats.weekly_comparison.delta}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="flex gap-2 mt-5 overflow-x-auto pb-1">
+      <div className="flex gap-2 mt-4 overflow-x-auto pb-1">
         <button
           onClick={() => {
             setPage(1);

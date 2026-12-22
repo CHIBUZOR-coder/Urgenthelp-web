@@ -12,7 +12,7 @@ export function AdminLogin() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (isAuthenticated) return <Navigate to="/admin/users" replace />;
+  if (isAuthenticated) return <Navigate to="/admin/overview" replace />;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -20,7 +20,7 @@ export function AdminLogin() {
     setSubmitting(true);
     try {
       await login(toApiPhone(phone.replace(/\D/g, '')), password);
-      navigate('/admin/users');
+      navigate('/admin/overview');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not sign in. Please try again.');
     } finally {

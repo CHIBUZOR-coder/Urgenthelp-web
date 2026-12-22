@@ -1,12 +1,14 @@
 import { NavLink, Navigate, Outlet } from 'react-router-dom';
-import { Users, ShieldCheck, Tags, CalendarClock, LogOut } from 'lucide-react';
+import { LayoutDashboard, Users, ShieldCheck, Tags, CalendarClock, AlertTriangle, LogOut } from 'lucide-react';
 import { useAdminAuth } from './AdminAuthContext';
 
 const NAV = [
+  { to: '/admin/overview', label: 'Overview', icon: LayoutDashboard },
   { to: '/admin/users', label: 'Users', icon: Users },
   { to: '/admin/verifications', label: 'Verifications', icon: ShieldCheck },
   { to: '/admin/categories', label: 'Categories', icon: Tags },
   { to: '/admin/bookings', label: 'Bookings', icon: CalendarClock },
+  { to: '/admin/disputes', label: 'Disputes', icon: AlertTriangle },
 ];
 
 export function AdminLayout() {
