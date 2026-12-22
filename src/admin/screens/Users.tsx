@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { Spinner } from '@/components/Spinner';
 import { useAdminAuth } from '../AdminAuthContext';
+import { ADMIN_BASE } from '../adminPath';
 import { adminListUsers, ApiError, type AdminUserSummary, type UserRole } from '@/lib/api';
 
 const PAGE_SIZE = 20;
@@ -91,7 +92,7 @@ export function AdminUsers() {
             {users.map((u) => (
               <tr
                 key={u.id}
-                onClick={() => navigate(`/admin/users/${u.id}`)}
+                onClick={() => navigate(`${ADMIN_BASE}/users/${u.id}`)}
                 className="border-b border-line last:border-b-0 hover:bg-panel-2 cursor-pointer"
               >
                 <td className="px-4 py-3 text-ink font-medium">{u.full_name}</td>

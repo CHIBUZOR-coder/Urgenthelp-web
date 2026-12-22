@@ -1,14 +1,15 @@
 import { NavLink, Navigate, Outlet } from 'react-router-dom';
 import { LayoutDashboard, Users, ShieldCheck, Tags, CalendarClock, AlertTriangle, LogOut } from 'lucide-react';
 import { useAdminAuth } from './AdminAuthContext';
+import { ADMIN_BASE } from './adminPath';
 
 const NAV = [
-  { to: '/admin/overview', label: 'Overview', icon: LayoutDashboard },
-  { to: '/admin/users', label: 'Users', icon: Users },
-  { to: '/admin/verifications', label: 'Verifications', icon: ShieldCheck },
-  { to: '/admin/categories', label: 'Categories', icon: Tags },
-  { to: '/admin/bookings', label: 'Bookings', icon: CalendarClock },
-  { to: '/admin/disputes', label: 'Disputes', icon: AlertTriangle },
+  { to: `${ADMIN_BASE}/overview`, label: 'Overview', icon: LayoutDashboard },
+  { to: `${ADMIN_BASE}/users`, label: 'Users', icon: Users },
+  { to: `${ADMIN_BASE}/verifications`, label: 'Verifications', icon: ShieldCheck },
+  { to: `${ADMIN_BASE}/categories`, label: 'Categories', icon: Tags },
+  { to: `${ADMIN_BASE}/bookings`, label: 'Bookings', icon: CalendarClock },
+  { to: `${ADMIN_BASE}/disputes`, label: 'Disputes', icon: AlertTriangle },
 ];
 
 export function AdminLayout() {
@@ -18,7 +19,7 @@ export function AdminLayout() {
     return <div className="min-h-screen flex items-center justify-center text-ink-faint text-sm">Loading…</div>;
   }
   if (!isAuthenticated) {
-    return <Navigate to="/admin/login" replace />;
+    return <Navigate to={`${ADMIN_BASE}/login`} replace />;
   }
 
   return (

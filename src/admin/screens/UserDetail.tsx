@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import { Spinner } from '@/components/Spinner';
 import { useAdminAuth } from '../AdminAuthContext';
+import { ADMIN_BASE } from '../adminPath';
 import { adminGetUser, adminSuspendUser, adminActivateUser, ApiError, type AdminUserDetailResponse } from '@/lib/api';
 
 export function AdminUserDetail() {
@@ -53,7 +54,7 @@ export function AdminUserDetail() {
 
   return (
     <div className="p-6 max-w-2xl">
-      <button onClick={() => navigate('/admin/users')} className="inline-flex items-center gap-1.5 text-ink-soft text-sm mb-4">
+      <button onClick={() => navigate(`${ADMIN_BASE}/users`)} className="inline-flex items-center gap-1.5 text-ink-soft text-sm mb-4">
         <ChevronLeft className="w-4 h-4" /> Back to users
       </button>
 

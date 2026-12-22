@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { ADMIN_BASE } from './admin/adminPath';
 import { RequireAuth } from './components/auth/RequireAuth';
 import { Splash } from './screens/Splash/Splash';
 import { ChooseRole } from './screens/ChooseRole/ChooseRole';
@@ -177,7 +178,7 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    path: '/admin/*',
+    path: `${ADMIN_BASE}/*`,
     element: (
       <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-ink-faint text-sm">Loading…</div>}>
         <LazyAdminRouter />

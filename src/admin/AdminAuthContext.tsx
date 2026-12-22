@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { login as loginRequest, getMe, logout as logoutRequest, registerAuthHooks, ApiError, type UserProfile } from '@/lib/api';
+import { ADMIN_BASE } from './adminPath';
 
 const STORAGE_KEY = 'urgenthelp.admin.auth';
 
@@ -95,7 +96,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem(STORAGE_KEY);
         setTokensState(null);
         setAdmin(null);
-        if (typeof window !== 'undefined') window.location.assign('/admin/login');
+        if (typeof window !== 'undefined') window.location.assign(`${ADMIN_BASE}/login`);
       },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

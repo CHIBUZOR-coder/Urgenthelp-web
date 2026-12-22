@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { Spinner } from '@/components/Spinner';
 import { ApiError, toApiPhone } from '@/lib/api';
 import { useAdminAuth } from '../AdminAuthContext';
+import { ADMIN_BASE } from '../adminPath';
 
 export function AdminLogin() {
   const navigate = useNavigate();
@@ -12,7 +13,7 @@ export function AdminLogin() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (isAuthenticated) return <Navigate to="/admin/overview" replace />;
+  if (isAuthenticated) return <Navigate to={`${ADMIN_BASE}/overview`} replace />;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -20,7 +21,7 @@ export function AdminLogin() {
     setSubmitting(true);
     try {
       await login(toApiPhone(phone.replace(/\D/g, '')), password);
-      navigate('/admin/overview');
+      navigate(`${ADMIN_BASE}/overview`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not sign in. Please try again.');
     } finally {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Spinner } from '@/components/Spinner';
 import { useAdminAuth } from '../AdminAuthContext';
+import { ADMIN_BASE } from '../adminPath';
 import {
   adminGetBookingStats,
   adminListUsers,
@@ -189,7 +190,7 @@ export function AdminOverview() {
           </table>
           {latest.length === 0 && <p className="text-ink-soft text-sm text-center py-8">No bookings yet.</p>}
         </div>
-        <Link to="/admin/bookings" className="inline-block mt-2 text-brand text-sm font-semibold">
+        <Link to={`${ADMIN_BASE}/bookings`} className="inline-block mt-2 text-brand text-sm font-semibold">
           View all bookings →
         </Link>
       </div>
