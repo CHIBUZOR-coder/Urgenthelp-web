@@ -56,6 +56,7 @@ interface AnimatedMarkerState {
   lng: number;
   lat: number;
   heading: number;
+  hasHeading: boolean;
 }
 
 interface GeoJsonLineStringFeature {
@@ -118,16 +119,36 @@ function createDestinationMarkerElement(label?: string | null): HTMLDivElement {
   return el;
 }
 
+// Standard "current location" puck (small dot + soft halo) rather than a
+// large circle with a confident-looking arrow — this marker is used for a
+// one-shot GPS fix of whoever is viewing the map (the customer on their own
+// Tracking screen, the helper on their own Navigate screen), never for a
+// continuously tracked third party, so it shouldn't look like a live,
+// moving, direction-aware tracker.
 function createHelperMarkerElement(): { root: HTMLDivElement; arrow: HTMLDivElement } {
   const root = document.createElement('div');
-  root.className =
-    'flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#1E4BB8] text-white shadow-lg';
-  root.setAttribute('aria-label', 'Helper live location');
+  root.className = 'relative flex h-5 w-5 items-center justify-center';
+  root.setAttribute('aria-label', 'Your current location');
 
+  const halo = document.createElement('div');
+  halo.className = 'absolute h-5 w-5 animate-pulse rounded-full bg-[#1E4BB8]/25';
+  halo.setAttribute('aria-hidden', 'true');
+  root.appendChild(halo);
+
+  const dot = document.createElement('div');
+  dot.className = 'relative h-3 w-3 rounded-full border-2 border-white bg-[#1E4BB8] shadow-md';
+  dot.setAttribute('aria-hidden', 'true');
+  root.appendChild(dot);
+
+  // Only shown when a real heading is known. A one-shot GPS fix has no
+  // reliable direction, so defaulting to an arrow would imply movement
+  // tracking that isn't actually happening.
   const arrow = document.createElement('div');
-  arrow.className = 'flex h-full w-full items-center justify-center transition-none';
+  arrow.dataset.testid = 'journey-map-helper-arrow';
+  arrow.className = 'absolute -top-3.5 flex h-3.5 w-3.5 items-center justify-center transition-none';
+  arrow.style.display = 'none';
   arrow.innerHTML =
-    '<svg viewBox="0 0 24 24" class="h-4 w-4 fill-current" aria-hidden="true"><path d="M12 2L19 21L12 17L5 21L12 2Z"/></svg>';
+    '<svg viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-[#1E4BB8]" aria-hidden="true"><path d="M12 2L19 21L12 17L5 21L12 2Z"/></svg>';
   root.appendChild(arrow);
 
   return { root, arrow };
@@ -372,13 +393,15 @@ export function JourneyMap({
     const targetLng = helperLocation.longitude;
     const targetLat = helperLocation.latitude;
     const prevState = helperAnimStateRef.current;
-    const targetHeading =
-      typeof helperLocation.heading === 'number' && Number.isFinite(helperLocation.heading)
-        ? helperLocation.heading
-        : (prevState?.heading ?? 0);
+    const hasRealHeading =
+      typeof helperLocation.heading === 'number' && Number.isFinite(helperLocation.heading);
+    const targetHeading = hasRealHeading
+      ? (helperLocation.heading as number)
+      : (prevState?.heading ?? 0);
 
     if (!helperMarkerRef.current) {
       const { root, arrow } = createHelperMarkerElement();
+      arrow.style.display = hasRealHeading ? 'flex' : 'none';
       arrow.style.transform = `rotate(${targetHeading}deg)`;
       helperArrowRef.current = arrow;
       helperMarkerRef.current = new maplibregl.Marker({ element: root })
@@ -388,6 +411,7 @@ export function JourneyMap({
         lng: targetLng,
         lat: targetLat,
         heading: targetHeading,
+        hasHeading: hasRealHeading,
       };
       if (!hasFittedMultiPointRef.current) {
         fitJourneyBounds();
@@ -404,6 +428,7 @@ export function JourneyMap({
       lng: targetLng,
       lat: targetLat,
       heading: targetHeading,
+      hasHeading: hasRealHeading,
     };
     const startTime = performance.now();
 
@@ -418,12 +443,16 @@ export function JourneyMap({
 
       helperMarkerRef.current?.setLngLat([currentLng, currentLat]);
       if (helperArrowRef.current) {
-        helperArrowRef.current.style.transform = `rotate(${currentHeading}deg)`;
+        helperArrowRef.current.style.display = hasRealHeading ? 'flex' : 'none';
+        if (hasRealHeading) {
+          helperArrowRef.current.style.transform = `rotate(${currentHeading}deg)`;
+        }
       }
       helperAnimStateRef.current = {
         lng: currentLng,
         lat: currentLat,
         heading: currentHeading,
+        hasHeading: hasRealHeading,
       };
 
       if (progress < 1) {

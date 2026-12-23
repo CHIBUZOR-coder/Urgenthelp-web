@@ -324,7 +324,10 @@ describe('JourneyMap', () => {
     expect(interpLat).toBeGreaterThan(6.52);
     expect(interpLat).toBeLessThan(6.522);
 
-    const arrowEl = helperMarker.element?.firstElementChild as HTMLDivElement | null;
+    const arrowEl = helperMarker.element?.querySelector(
+      '[data-testid="journey-map-helper-arrow"]'
+    ) as HTMLDivElement | null;
+    expect(arrowEl?.style.display).toBe('flex');
     const transform = arrowEl?.style.transform ?? '';
     const match = /^rotate\(([-\d.]+)deg\)$/.exec(transform);
     expect(match).not.toBeNull();
@@ -343,6 +346,22 @@ describe('JourneyMap', () => {
     expect(cancelRafSpy).toHaveBeenCalled();
 
     unmount();
+  });
+
+  it('hides the directional arrow for a one-shot position with no known heading', () => {
+    render(
+      <JourneyMap
+        destination={{ latitude: 6.5244, longitude: 3.3792 }}
+        helperLocation={{ latitude: 6.52, longitude: 3.37 }}
+      />
+    );
+
+    const helperMarker = mockState.markerInstances[1];
+    const arrowEl = helperMarker.element?.querySelector(
+      '[data-testid="journey-map-helper-arrow"]'
+    ) as HTMLDivElement | null;
+    expect(arrowEl?.style.display).toBe('none');
+    expect(helperMarker.element?.getAttribute('aria-label')).toBe('Your current location');
   });
 
   it('re-centers map bounds with destination, helper, and route geometry in [lng, lat] order', () => {
