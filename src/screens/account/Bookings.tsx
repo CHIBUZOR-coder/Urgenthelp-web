@@ -10,6 +10,7 @@ import { useBookingRequest } from '@/context/BookingRequestContext';
 import { ApiError, getCustomerBookings, getBookingPaymentSummary, type BookingResponse, type BookingStatus, type PaymentStatus } from '@/lib/api';
 import { formatScheduleDisplay } from '@/lib/booking';
 import { isMockCheckoutUrl } from '@/lib/paystack';
+import { formatNgn } from '@/lib/currency';
 
 const TABS = ['Upcoming', 'Past'] as const;
 const UPCOMING_STATUSES: BookingStatus[] = [
@@ -36,6 +37,11 @@ function statusBadge(status: BookingStatus) {
   if (status === 'awaiting_confirmation') return { text: 'Confirm job', className: 'bg-amber-50 text-amber-800' };
   if (status === 'disputed') return { text: 'Disputed', className: 'bg-amber-50 text-amber-800' };
   if (status === 'cancelled') return { text: 'Cancelled', className: 'bg-rose-50 text-rose-700' };
+  // No helper has actually accepted yet — badging this the same green
+  // "Confirmed" as a genuinely accepted booking read as a lie (confirmed
+  // live: a 'matched' booking with only a pending offer showed "Confirmed"
+  // next to its real "No payment recorded" state).
+  if (status === 'requested' || status === 'matched') return { text: 'Finding helper', className: 'bg-amber-50 text-amber-800' };
   return { text: 'Confirmed', className: 'bg-success/10 text-success' };
 }
 
@@ -236,7 +242,7 @@ export function Bookings() {
                 <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
                   {(b.agreed_price ?? b.recommended_price) != null && (
                     <span className="font-display font-semibold text-base text-ink">
-                      ₦{(b.agreed_price ?? b.recommended_price)!.toLocaleString()}
+                      {formatNgn((b.agreed_price ?? b.recommended_price)!)}
                     </span>
                   )}
                   {RESCHEDULABLE_STATUSES.includes(b.status) && (

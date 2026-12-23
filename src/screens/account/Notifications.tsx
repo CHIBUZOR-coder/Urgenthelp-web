@@ -197,13 +197,14 @@ export function Notifications() {
           )}
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-2 mb-4">
+        {/* Tabs — same segmented-pill pattern as Bookings.tsx's Upcoming/Past
+            and the Customer/Helper role toggle, not a one-off solid style. */}
+        <div className="flex p-1 bg-panel-2 rounded-pill mb-4 max-w-xs">
           <button
             type="button"
             onClick={() => setTab('inbox')}
-            className={`px-4 py-2 rounded-full text-sm font-medium transition ${
-              tab === 'inbox' ? 'bg-ink text-white' : 'bg-panel border border-line text-ink-soft'
+            className={`flex-1 h-10 rounded-pill text-sm font-bold transition ${
+              tab === 'inbox' ? 'bg-panel text-ink' : 'text-ink-soft'
             }`}
           >
             Inbox {unreadCount > 0 ? `(${unreadCount})` : ''}
@@ -211,8 +212,8 @@ export function Notifications() {
           <button
             type="button"
             onClick={() => setTab('preferences')}
-            className={`px-4 py-2 rounded-full text-sm font-medium transition ${
-              tab === 'preferences' ? 'bg-ink text-white' : 'bg-panel border border-line text-ink-soft'
+            className={`flex-1 h-10 rounded-pill text-sm font-bold transition ${
+              tab === 'preferences' ? 'bg-panel text-ink' : 'text-ink-soft'
             }`}
           >
             Preferences

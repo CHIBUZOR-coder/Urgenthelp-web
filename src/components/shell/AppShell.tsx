@@ -5,6 +5,7 @@ import { Logo } from '@/components/Logo';
 import { useAuth } from '@/context/AuthContext';
 import { useHelperJobOptional } from '@/context/HelperJobContext';
 import { JobAlertBell } from '@/components/helper/JobAlertBell';
+import { InstallAppBanner } from '@/components/InstallAppBanner';
 
 export interface NavItem {
   to: string;
@@ -140,6 +141,11 @@ export function AppShell({ children, items = CUSTOMER_NAV_ITEMS, roleTagPlacemen
           </NavLink>
         ))}
       </nav>
+
+      {/* Home/account/list screens only — never mid-flow (booking wizard,
+          payment review, tracking) — and positioned above the bottom nav
+          pill above rather than floating over it or the nav's own items. */}
+      <InstallAppBanner />
     </div>
   );
 }

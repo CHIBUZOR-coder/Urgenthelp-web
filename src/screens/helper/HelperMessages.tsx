@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User as UserIcon } from 'lucide-react';
+import { User as UserIcon, MessageCircle } from 'lucide-react';
 import { AppShell, HELPER_NAV_ITEMS } from '@/components/shell/AppShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
@@ -56,7 +56,15 @@ export function HelperMessages() {
         {error && <p className="text-red-600 text-sm mt-4">{error}</p>}
 
         {!loading && !error && conversations.length === 0 && (
-          <p className="text-ink-soft text-sm mt-6">You have no conversations yet.</p>
+          <div className="bg-panel border border-line rounded-card-lg p-5 mt-4">
+            <span className="w-10 h-10 rounded-full bg-[#EDF2FC] flex items-center justify-center text-brand">
+              <MessageCircle className="w-5 h-5" />
+            </span>
+            <h2 className="font-display font-semibold text-lg text-ink mt-4">No conversations yet</h2>
+            <p className="text-ink-soft text-sm mt-2">
+              Once you accept a job, you can message the customer here to coordinate.
+            </p>
+          </div>
         )}
 
         {conversations.length > 0 && (

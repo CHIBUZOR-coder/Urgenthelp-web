@@ -40,7 +40,7 @@ export function InstallAppBanner() {
   if (!visible || (!canInstall && !isIOS)) return null;
 
   return (
-    <div className="fixed left-4 right-4 bottom-4 z-50 mx-auto max-w-md rounded-card-lg bg-white border border-line shadow-card p-4 flex items-start gap-3">
+    <div className="fixed left-4 right-4 bottom-[6.5rem] z-40 mx-auto max-w-md rounded-card-lg bg-white border border-line shadow-card p-4 flex items-start gap-3">
       <span className="w-10 h-10 rounded-xl bg-brand flex items-center justify-center text-white font-black font-display text-sm shrink-0">
         UH
       </span>
