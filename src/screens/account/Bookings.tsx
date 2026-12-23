@@ -9,7 +9,6 @@ import { useAuth } from '@/context/AuthContext';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { ApiError, getCustomerBookings, getBookingPaymentSummary, type BookingResponse, type BookingStatus, type PaymentStatus } from '@/lib/api';
 import { formatScheduleDisplay } from '@/lib/booking';
-import { isMockCheckoutUrl } from '@/lib/paystack';
 import { formatNgn } from '@/lib/currency';
 
 const TABS = ['Upcoming', 'Past'] as const;
@@ -98,19 +97,14 @@ function PaymentStatusBadge({
           Retry
         </button>
       )}
-      {status === 'pending' && authorizationUrl && isMockCheckoutUrl(authorizationUrl) && (
+      {status === 'pending' && authorizationUrl && (
+        // Always route back into Review & Pay rather than linking straight
+        // out to the provider — that screen owns the one trustworthy,
+        // consistent checkout experience (escrow messaging, in-app popup)
+        // regardless of which screen the customer started from.
         <button type="button" onClick={onPay} className="text-brand font-semibold underline">
           Continue checkout
         </button>
-      )}
-      {status === 'pending' && authorizationUrl && !isMockCheckoutUrl(authorizationUrl) && (
-        <a
-          href={authorizationUrl}
-          onClick={() => sessionStorage.setItem('urgenthelp_pending_payment_booking', bookingId)}
-          className="text-brand font-semibold underline"
-        >
-          Continue checkout
-        </a>
       )}
       {(status === 'not_started' || status === 'failed') && (
         <button type="button" onClick={onPay} className="text-brand font-semibold underline">

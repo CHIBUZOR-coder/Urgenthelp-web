@@ -160,7 +160,6 @@ describe('payment and payout API flows', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Pay online' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Get secure payment amount' }));
 
     expect(await screen.findByText(/₦\s*10,000/)).toBeTruthy();
     expect(screen.getByText(/₦\s*500/)).toBeTruthy();
@@ -201,9 +200,8 @@ describe('payment and payout API flows', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Get secure payment amount' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Provider unavailable.');
-    fireEvent.click(screen.getByRole('button', { name: 'Get secure payment amount' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     const checkoutLink = await screen.findByRole('link', { name: 'Continue to paystack' });
     expect(checkoutLink.getAttribute('href')).toBe('https://checkout.example/pay/1');
@@ -221,8 +219,6 @@ describe('payment and payout API flows', () => {
         </Routes>
       </MemoryRouter>
     );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Get secure payment amount' }));
 
     const checkoutLink = await screen.findByRole('link', { name: 'Continue to paystack' });
     expect(checkoutLink.getAttribute('href')).toBe(payment.authorization_url);
@@ -244,8 +240,6 @@ describe('payment and payout API flows', () => {
         </Routes>
       </MemoryRouter>
     );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Get secure payment amount' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain('no provider checkout URL is available');
     expect(screen.getByRole('button', { name: 'Refresh payment status' })).toBeTruthy();
@@ -282,8 +276,6 @@ describe('payment and payout API flows', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Get secure payment amount' }));
-
     expect(await screen.findByRole('link', { name: 'Continue to paystack' })).toBeTruthy();
     expect(initiatePayment).toHaveBeenCalledWith(booking.id, 'test-token');
   });
@@ -316,8 +308,6 @@ describe('payment and payout API flows', () => {
         </Routes>
       </MemoryRouter>
     );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Get secure payment amount' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain('Payment status is failed');
     expect(screen.queryByRole('link', { name: 'Continue to paystack' })).toBeNull();

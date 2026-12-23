@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { CreditCard, ShieldCheck, Lock } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
+import { Skeleton } from '@/components/Skeleton';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -65,6 +66,14 @@ export function ReviewAndPay() {
   useEffect(() => {
     if (routeBookingId && routeBookingId !== contextBookingId) setBookingId(routeBookingId);
   }, [contextBookingId, routeBookingId, setBookingId]);
+
+  // Fetch the real amount and checkout session as soon as the screen opens —
+  // standard checkout UX shows the price immediately rather than making the
+  // customer click once just to "unlock" it before they can pay.
+  useEffect(() => {
+    if (bookingId && accessToken) void startCheckout();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookingId, accessToken]);
 
   async function startCheckout() {
     if (!bookingId || !accessToken) {
@@ -170,6 +179,10 @@ export function ReviewAndPay() {
     checkout?.provider === 'paystack' &&
     !isMockCheckoutUrl(checkout.authorization_url);
 
+  // The checkout session loads automatically on mount, so this only reflects
+  // that very first fetch — never a user-initiated action needing a button.
+  const priceLoading = paying && !checkout;
+
   return (
     <FlowScreenShell>
       <StepHeader />
@@ -182,46 +195,46 @@ export function ReviewAndPay() {
         </div>
 
         <h2 className="font-display font-semibold text-lg text-ink mt-6">Pay with</h2>
-        <div className="flex flex-col gap-2.5 mt-3">
-          <div className="flex items-center gap-3 p-4 rounded-card-lg border-2 border-brand bg-panel">
-            <span className="w-10 h-10 rounded-full bg-[#EDF2FC] flex items-center justify-center shrink-0">
-              <CreditCard className="w-5 h-5 text-brand" />
+        <div className="flex items-center gap-3 p-4 rounded-card-lg border border-line bg-panel mt-3">
+          <span className="w-10 h-10 rounded-full bg-[#EDF2FC] flex items-center justify-center shrink-0">
+            <CreditCard className="w-5 h-5 text-brand" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-semibold text-ink text-base">Card or bank transfer</span>
+            <span className="block text-ink-soft text-sm">
+              {checkout ? `Secure ${checkout.provider} checkout` : 'Secure provider checkout'} · wallet and cash
+              coming soon
             </span>
-            <span className="flex-1 min-w-0">
-              <span className="block font-semibold text-ink text-base">Card or bank transfer</span>
-              <span className="block text-ink-soft text-sm">
-                {checkout ? `Secure ${checkout.provider} checkout` : 'Secure provider checkout'}
-              </span>
-            </span>
-            <span className="w-6 h-6 rounded-full border-2 border-brand flex items-center justify-center shrink-0">
-              <span className="w-3 h-3 rounded-full bg-brand" />
-            </span>
-          </div>
-
-          <p className="text-ink-soft text-sm px-1">
-            Wallet and cash checkout are not currently available.
-          </p>
+          </span>
         </div>
 
         <div className="bg-panel border border-line rounded-card-lg p-4 mt-6">
-          <div className="flex justify-between text-sm">
+          <div className="flex justify-between items-center text-sm">
             <span className="text-ink-soft">Service</span>
-            <span className="font-semibold text-ink">
-              {checkout ? formatNgn(checkout.amount_ngn) : 'Calculated securely'}
-            </span>
+            {priceLoading ? (
+              <Skeleton className="h-4 w-20" />
+            ) : (
+              <span className="font-semibold text-ink">{checkout ? formatNgn(checkout.amount_ngn) : '—'}</span>
+            )}
           </div>
-          <div className="flex justify-between text-sm mt-3">
+          <div className="flex justify-between items-center text-sm mt-3">
             <span className="text-ink-soft">Customer fee</span>
-            <span className="font-semibold text-ink">
-              {checkout ? formatNgn(checkout.customer_fee_ngn) : 'Shown before checkout'}
-            </span>
+            {priceLoading ? (
+              <Skeleton className="h-4 w-16" />
+            ) : (
+              <span className="font-semibold text-ink">{checkout ? formatNgn(checkout.customer_fee_ngn) : '—'}</span>
+            )}
           </div>
           <div className="h-px bg-line my-3" />
-          <div className="flex justify-between">
+          <div className="flex justify-between items-center">
             <span className="font-semibold text-ink text-base">Total</span>
-            <span className="font-display font-semibold text-xl text-ink">
-              {checkout ? formatNgn(checkout.total_charged_ngn) : 'Shown before checkout'}
-            </span>
+            {priceLoading ? (
+              <Skeleton className="h-6 w-24" />
+            ) : (
+              <span className="font-display font-semibold text-xl text-ink">
+                {checkout ? formatNgn(checkout.total_charged_ngn) : '—'}
+              </span>
+            )}
           </div>
         </div>
 
@@ -281,15 +294,16 @@ export function ReviewAndPay() {
                 Continue to {checkout.provider}
               </a>
             )
-          ) : (
+          ) : error ? (
             <button onClick={startCheckout} disabled={paying} className="btn btn-primary w-full disabled:opacity-60 gap-2">
               {paying ? <Spinner className="w-[18px] h-[18px]" /> : <Lock className="w-[18px] h-[18px]" />}
-              {paying
-                ? 'Preparing secure checkout…'
-                : statusOnlyRetry
-                  ? 'Refresh payment status'
-                  : 'Get secure payment amount'}
+              {paying ? 'Retrying…' : statusOnlyRetry ? 'Refresh payment status' : 'Try again'}
             </button>
+          ) : (
+            <div className="w-full flex items-center justify-center gap-2 text-ink-soft text-sm py-3">
+              <Spinner className="w-[18px] h-[18px]" />
+              Preparing secure checkout…
+            </div>
           )}
         </div>
       </div>

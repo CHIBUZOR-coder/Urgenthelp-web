@@ -91,8 +91,8 @@ export function BookingConfirmed() {
           </h1>
           <p className="text-ink-soft text-base mt-2 max-w-xs">
             {isPaid
-              ? `The backend confirmed payment for booking ${bookingId?.slice(0, 8) ?? ''}.`
-              : 'We can confirm this booking only after the backend reports payment as paid.'}
+              ? 'Your money is safely held in escrow and your helper has been notified.'
+              : "We're confirming your payment with the provider — this usually takes just a few seconds."}
           </p>
           {!checking && !isPaid && error && (
             <div className="mt-4 w-full max-w-sm rounded-card-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
