@@ -7,6 +7,7 @@ import { UserAvatar } from '@/components/UserAvatar';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
 import { useHelperPendingJob } from '@/context/HelperPendingJobContext';
+import { formatNgn } from '@/lib/currency';
 import {
   getHelperMe,
   updateHelperMe,
@@ -204,7 +205,7 @@ export function HelperHome() {
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-ink text-sm">Offer declined</div>
               <div className="text-ink-soft text-sm mt-0.5">
-                The customer declined your ₦{declinedOffer.proposedPrice.toLocaleString()} offer
+                The customer declined your {formatNgn(declinedOffer.proposedPrice)} offer
                 {declinedOffer.categoryName ? ` for ${declinedOffer.categoryName}` : ''}.
               </div>
             </div>
@@ -241,7 +242,7 @@ export function HelperHome() {
         <div className="mt-4 bg-brand rounded-card-lg p-5">
           <span className="text-white/80 text-sm">This week's earnings</span>
           <div className="font-display font-semibold text-[32px] text-white mt-1">
-            {weeklyEarningsNgn === null ? '—' : `₦${weeklyEarningsNgn.toLocaleString()}`}
+            {weeklyEarningsNgn === null ? '—' : formatNgn(weeklyEarningsNgn)}
           </div>
           <button onClick={() => navigate('/helper/earnings')} className="mt-3 text-white font-semibold text-sm flex items-center gap-1">
             View earnings
@@ -267,7 +268,7 @@ export function HelperHome() {
               <div className="text-right shrink-0">
                 {pendingJob.recommended_price != null && (
                   <div className="font-display font-semibold text-base text-ink">
-                    ₦{pendingJob.recommended_price.toLocaleString()}
+                    {formatNgn(pendingJob.recommended_price)}
                   </div>
                 )}
                 <div className="text-brand text-xs font-bold">View</div>

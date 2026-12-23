@@ -10,6 +10,7 @@ import {
   ApiError,
   type PaginatedHelperReviewsResponse,
 } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 export function HelperProfile() {
   const { helperId } = useParams();
@@ -145,7 +146,7 @@ export function HelperProfile() {
             <div className="bg-[#EDF2FC] rounded-card-lg p-4 mt-6 md:mt-0">
               <span className="text-brand font-semibold text-sm">Fair price</span>
               <div className="font-display font-semibold text-[32px] text-ink mt-1">
-                ₦{helper.price_quote.toLocaleString()}
+                {formatNgn(helper.price_quote)}
               </div>
               <p className="text-ink-soft text-sm mt-1">{helper.distance_km} km away · arrives in {helper.eta_minutes} min</p>
             </div>
@@ -160,7 +161,7 @@ export function HelperProfile() {
 
         <div className="fixed md:sticky bottom-0 left-0 right-0 bg-panel border-t border-line px-5 md:px-8 py-3 flex items-center gap-4">
           <div>
-            <div className="font-display font-semibold text-xl text-ink">₦{helper.price_quote.toLocaleString()}</div>
+            <div className="font-display font-semibold text-xl text-ink">{formatNgn(helper.price_quote)}</div>
             <div className="text-ink-soft text-xs">Held until done</div>
           </div>
           <button onClick={choose} disabled={choosing} className="btn btn-primary flex-1 disabled:opacity-60">

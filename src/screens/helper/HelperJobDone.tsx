@@ -6,6 +6,7 @@ import { PhotoAddTile } from '@/components/PhotoAddTile';
 import { useHelperJob } from '@/context/HelperJobContext';
 import { useAuth } from '@/context/AuthContext';
 import { getBooking, type BookingResponse } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 export function HelperJobDone() {
   const navigate = useNavigate();
@@ -52,7 +53,7 @@ export function HelperJobDone() {
           <div className="bg-panel border border-line rounded-card-lg p-4 mt-6 flex items-center justify-between">
             <div>
               {booking.agreed_price != null && (
-                <div className="font-semibold text-ink text-base">₦{booking.agreed_price.toLocaleString()}</div>
+                <div className="font-semibold text-ink text-base">{formatNgn(booking.agreed_price)}</div>
               )}
               <div className="text-ink-soft text-sm mt-0.5">
                 {paymentMethod === 'cash' ? 'Customer pays you directly' : 'Paid out once they confirm'}

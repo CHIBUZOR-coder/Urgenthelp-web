@@ -162,9 +162,9 @@ describe('payment and payout API flows', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Pay online' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Get secure payment amount' }));
 
-    expect(await screen.findByText('₦10,000')).toBeTruthy();
-    expect(screen.getByText('₦500')).toBeTruthy();
-    expect(screen.getByText('₦10,500')).toBeTruthy();
+    expect(await screen.findByText(/₦\s*10,000/)).toBeTruthy();
+    expect(screen.getByText(/₦\s*500/)).toBeTruthy();
+    expect(screen.getByText(/₦\s*10,500/)).toBeTruthy();
     const checkoutLink = screen.getByRole('link', { name: 'Continue to paystack' });
     expect(checkoutLink.getAttribute('href')).toBe('https://checkout.example/pay/1');
     expect(vi.mocked(initiatePayment)).toHaveBeenCalledWith(booking.id, 'test-token');
@@ -226,7 +226,7 @@ describe('payment and payout API flows', () => {
 
     const checkoutLink = await screen.findByRole('link', { name: 'Continue to paystack' });
     expect(checkoutLink.getAttribute('href')).toBe(payment.authorization_url);
-    expect(screen.getByText('₦10,500')).toBeTruthy();
+    expect(screen.getByText(/₦\s*10,500/)).toBeTruthy();
     expect(initiatePayment).not.toHaveBeenCalled();
   });
 
@@ -345,7 +345,7 @@ describe('payment and payout API flows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh status' }));
 
     expect(await screen.findByRole('heading', { name: 'Payment confirmed' })).toBeTruthy();
-    expect(screen.getByText('₦10,500 paid')).toBeTruthy();
+    expect(screen.getByText(/₦\s*10,500 paid/)).toBeTruthy();
   });
 
   it('explains unavailable payment status and lets the customer retry', async () => {
@@ -414,14 +414,14 @@ describe('payment and payout API flows', () => {
 
     expect(await screen.findByText(/Ref transfer-page-1/)).toBeTruthy();
     expect(screen.getByText('success')).toBeTruthy();
-    expect(screen.getByText('₦9,000')).toBeTruthy();
+    expect(screen.getByText(/₦\s*9,000/)).toBeTruthy();
     expect(screen.getByText(/Created/)).toBeTruthy();
     expect(screen.getByText(/Settled/)).toBeTruthy();
     expect(screen.getByText('Page 1 of 2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     expect(await screen.findByText(/Ref transfer-page-2/)).toBeTruthy();
     expect(screen.getByText('failed')).toBeTruthy();
-    expect(screen.getByText('₦7,000')).toBeTruthy();
+    expect(screen.getByText(/₦\s*7,000/)).toBeTruthy();
     expect(screen.getByText(/Insufficient balance/)).toBeTruthy();
     expect(screen.getByText('Page 2 of 2')).toBeTruthy();
     await waitFor(() => {

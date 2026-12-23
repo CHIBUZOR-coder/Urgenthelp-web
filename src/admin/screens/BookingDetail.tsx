@@ -5,6 +5,7 @@ import { Spinner } from '@/components/Spinner';
 import { useAdminAuth } from '../AdminAuthContext';
 import { ADMIN_BASE } from '../adminPath';
 import { adminGetBooking, adminGetUser, ApiError, type AdminBookingItem, type BookingResponse, type BookingStatus } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 const STATUS_BADGE: Record<BookingStatus, { text: string; className: string }> = {
   requested: { text: 'Requested', className: 'bg-panel-2 text-ink-soft' },
@@ -141,20 +142,20 @@ export function AdminBookingDetail() {
             {b.agreed_price != null ? (
               <div>
                 <dt className="text-ink-faint">Agreed</dt>
-                <dd className="font-display font-semibold text-ink text-base">₦{b.agreed_price.toLocaleString()}</dd>
+                <dd className="font-display font-semibold text-ink text-base">{formatNgn(b.agreed_price)}</dd>
               </div>
             ) : (
               <>
                 {b.customer_offer_price != null && (
                   <div>
                     <dt className="text-ink-faint">Customer's offer</dt>
-                    <dd className="text-ink">₦{b.customer_offer_price.toLocaleString()}</dd>
+                    <dd className="text-ink">{formatNgn(b.customer_offer_price)}</dd>
                   </div>
                 )}
                 {b.min_price != null && b.max_price != null && (
                   <div>
                     <dt className="text-ink-faint">Fair price range</dt>
-                    <dd className="text-ink">₦{b.min_price.toLocaleString()} – ₦{b.max_price.toLocaleString()}</dd>
+                    <dd className="text-ink">{formatNgn(b.min_price)} – {formatNgn(b.max_price)}</dd>
                   </div>
                 )}
               </>
@@ -187,7 +188,7 @@ export function AdminBookingDetail() {
                 <div key={o.id} className="flex items-center justify-between text-sm bg-panel-2 rounded-xl px-3 py-2">
                   <span className="text-ink-soft">Helper #{o.helper_id.slice(0, 8)} · rank {o.rank}</span>
                   <span className="text-ink capitalize">{o.status.replace('_', ' ')}</span>
-                  <span className="text-ink">{o.proposed_price != null ? `₦${o.proposed_price.toLocaleString()}` : '—'}</span>
+                  <span className="text-ink">{o.proposed_price != null ? formatNgn(o.proposed_price) : '—'}</span>
                 </div>
               ))}
             </div>

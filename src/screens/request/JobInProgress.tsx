@@ -15,6 +15,7 @@ import {
   type PaymentStatus,
 } from '@/lib/api';
 import { notify } from '@/lib/notify';
+import { formatNgn } from '@/lib/currency';
 
 function elapsedLabel(sinceIso: string) {
   const elapsed = Math.max(0, Math.floor((Date.now() - new Date(sinceIso).getTime()) / 1000));
@@ -201,7 +202,7 @@ export function JobInProgress() {
             <div className="font-display font-semibold text-lg text-ink">{helperFirst} marked this job as done</div>
             <p className="text-ink-soft text-sm mt-1.5">
               Happy with the work? Confirm below to release{' '}
-              {booking?.agreed_price != null ? `₦${booking.agreed_price.toLocaleString()}` : 'payment'} to{' '}
+              {booking?.agreed_price != null ? formatNgn(booking.agreed_price) : 'payment'} to{' '}
               {helperFirst}&apos;s bank account.
             </p>
             {confirmError && (

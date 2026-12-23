@@ -13,6 +13,7 @@ import {
   type BookingOfferSummary,
 } from '@/lib/api';
 import type { MatchCandidate } from '@/types';
+import { formatNgn } from '@/lib/currency';
 
 function StepHeader() {
   const navigate = useNavigate();
@@ -80,7 +81,7 @@ export function Offers() {
           <Info className="w-5 h-5 text-brand shrink-0" />
           <div>
             <div className="font-semibold text-sm text-brand">
-              Fair price: ₦{(priceRange?.minimum ?? 18000).toLocaleString()} – ₦{(priceRange?.maximum ?? 24000).toLocaleString()}
+              Fair price: {formatNgn(priceRange?.minimum ?? 18000)} – {formatNgn(priceRange?.maximum ?? 24000)}
             </div>
             <div className="text-xs text-ink-soft mt-0.5">Prices can't change once you choose.</div>
           </div>
@@ -227,15 +228,15 @@ function OfferCard({
       {countered ? (
         <div className="mt-4">
           <div className="font-display font-semibold text-xl text-ink">
-            ₦{liveOffer!.proposed_price!.toLocaleString()}
+            {formatNgn(liveOffer!.proposed_price!)}
           </div>
-          <div className="text-xs font-medium text-ink-soft line-through">₦{offer.price_quote.toLocaleString()}</div>
+          <div className="text-xs font-medium text-ink-soft line-through">{formatNgn(offer.price_quote)}</div>
           <button
             onClick={acceptCounter}
             disabled={choosing}
             className="h-11 px-[18px] rounded-full bg-ai text-white text-sm font-bold disabled:opacity-60 w-full mt-3"
           >
-            {choosing ? 'Accepting…' : `Accept ₦${liveOffer!.proposed_price!.toLocaleString()}`}
+            {choosing ? 'Accepting…' : `Accept ${formatNgn(liveOffer!.proposed_price!)}`}
           </button>
           <button
             onClick={declineCounter}
@@ -248,7 +249,7 @@ function OfferCard({
       ) : (
         <div className="flex items-center justify-between mt-4">
           <div>
-            <div className="font-display font-semibold text-xl text-ink">₦{offer.price_quote.toLocaleString()}</div>
+            <div className="font-display font-semibold text-xl text-ink">{formatNgn(offer.price_quote)}</div>
             <div className={`text-xs font-medium ${PRICE_NOTE.className}`}>{PRICE_NOTE.text}</div>
           </div>
           {best ? (

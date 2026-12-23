@@ -11,6 +11,7 @@ import {
   type Category,
   type CreateCategoryPayload,
 } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 const EMPTY_FORM: CreateCategoryPayload = { name: '', slug: '', description: '', base_price_ngn: 0, is_active: true };
 
@@ -100,7 +101,7 @@ export function AdminCategories() {
                 <span className="font-semibold text-ink text-sm">{c.name}</span>
                 {!c.is_active && <span className="text-xs text-ink-faint">(inactive)</span>}
               </div>
-              <div className="text-ink-soft text-xs">₦{c.base_price_ngn.toLocaleString()} · {c.slug}</div>
+              <div className="text-ink-soft text-xs">{formatNgn(c.base_price_ngn)} · {c.slug}</div>
             </div>
             <button onClick={() => openEdit(c)} aria-label="Edit" className="w-9 h-9 rounded-full bg-panel-2 flex items-center justify-center text-ink-soft">
               <Pencil className="w-4 h-4" />

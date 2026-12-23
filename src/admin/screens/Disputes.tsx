@@ -5,6 +5,7 @@ import { Spinner } from '@/components/Spinner';
 import { useAdminAuth } from '../AdminAuthContext';
 import { ADMIN_BASE } from '../adminPath';
 import { adminListDisputes, ApiError, type AdminDisputeItem, type DisputeStatus } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 const PAGE_SIZE = 20;
 const TABS: { value: DisputeStatus; label: string }[] = [
@@ -97,7 +98,7 @@ export function AdminDisputes() {
               </div>
               <div className="text-right shrink-0">
                 {d.agreed_price != null && (
-                  <div className="font-display font-semibold text-ink text-base">₦{d.agreed_price.toLocaleString()}</div>
+                  <div className="font-display font-semibold text-ink text-base">{formatNgn(d.agreed_price)}</div>
                 )}
                 <div className="text-ink-faint text-xs">{new Date(d.created_at).toLocaleDateString()}</div>
               </div>

@@ -7,6 +7,7 @@ import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import { createBooking, ApiError } from '@/lib/api';
 import { getServiceCategory } from '@/data/serviceCategories';
+import { formatNgn } from '@/lib/currency';
 
 function StepHeader({ title }: { title: string }) {
   const navigate = useNavigate();
@@ -139,7 +140,7 @@ export function FairPrice() {
       }
       if (value < allowedMin || value > allowedMax) {
         setError(
-          `Your offer must be between ₦${allowedMin.toLocaleString()} and ₦${allowedMax.toLocaleString()} (±30% of ₦${recommended.toLocaleString()}).`
+          `Your offer must be between ${formatNgn(allowedMin)} and ${formatNgn(allowedMax)} (±30% of ${formatNgn(recommended)}).`
         );
         return;
       }
@@ -182,11 +183,11 @@ export function FairPrice() {
         <div className="flex flex-col items-center text-center pt-5 pb-1">
           <span className="text-ink-soft font-semibold text-sm">Your fair price</span>
           <span className="font-display font-semibold text-[32px] leading-[36px] tracking-[-0.0313em] text-ink mt-2">
-            ₦{minimum.toLocaleString()} – ₦{maximum.toLocaleString()}
+            {formatNgn(minimum)} – {formatNgn(maximum)}
           </span>
           <p className="text-ink-soft text-sm mt-2 max-w-xs">
             Recommended price for this job is about{' '}
-            <strong className="text-ink font-semibold">₦{recommended.toLocaleString()}</strong>.
+            <strong className="text-ink font-semibold">{formatNgn(recommended)}</strong>.
           </p>
         </div>
 
@@ -206,14 +207,14 @@ export function FairPrice() {
             onChange={(e) => setOfferInput(e.target.value)}
             style={{ background: `linear-gradient(to right, #1E4BB8 ${sliderFillPercent}%, #E5E7EB ${sliderFillPercent}%)` }}
           />
-          <span className="absolute left-0 top-[26px] text-xs text-ink-soft">₦{allowedMin.toLocaleString()}</span>
+          <span className="absolute left-0 top-[26px] text-xs text-ink-soft">{formatNgn(allowedMin)}</span>
           <span
             className="absolute top-[26px] text-xs text-ink-soft -translate-x-1/2"
             style={{ left: `${recommendedPercent}%` }}
           >
             Typical
           </span>
-          <span className="absolute right-0 top-[26px] text-xs text-ink-soft">₦{allowedMax.toLocaleString()}</span>
+          <span className="absolute right-0 top-[26px] text-xs text-ink-soft">{formatNgn(allowedMax)}</span>
         </div>
 
         <div className="bg-panel border border-line rounded-card-lg p-4 mt-6">
@@ -221,9 +222,9 @@ export function FairPrice() {
             Your offer price (optional)
           </label>
           <p className="text-ink-soft text-xs mt-0.5">
-            Leave blank to use ₦{recommended.toLocaleString()}, or enter an offer between{' '}
+            Leave blank to use {formatNgn(recommended)}, or enter an offer between{' '}
             <strong className="text-ink font-semibold">
-              ₦{allowedMin.toLocaleString()} – ₦{allowedMax.toLocaleString()}
+              {formatNgn(allowedMin)} – {formatNgn(allowedMax)}
             </strong>{' '}
             (±30%).
           </p>

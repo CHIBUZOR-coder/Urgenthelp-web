@@ -5,6 +5,7 @@ import { Spinner } from '@/components/Spinner';
 import { useAdminAuth } from '../AdminAuthContext';
 import { ADMIN_BASE } from '../adminPath';
 import { adminListDisputes, adminResolveDispute, adminSuspendUser, ApiError, type AdminDisputeItem } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 const SCAN_PAGE_SIZE = 50;
 
@@ -150,7 +151,7 @@ export function AdminDisputeDetail() {
           </div>
           <div>
             <dt className="text-ink-faint">Agreed price</dt>
-            <dd className="text-ink">{d.agreed_price != null ? `₦${d.agreed_price.toLocaleString()}` : '—'}</dd>
+            <dd className="text-ink">{d.agreed_price != null ? formatNgn(d.agreed_price) : '—'}</dd>
           </div>
           <div>
             <dt className="text-ink-faint">Opened by</dt>

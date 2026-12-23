@@ -5,6 +5,7 @@ import { AppShell, HELPER_NAV_ITEMS } from '@/components/shell/AppShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
 import { getHelperBookings, ApiError, type BookingResponse, type BookingStatus } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 // Where tapping an upcoming job should resume: 'accepted' goes to
 // HelperJobWon, which gates leaving behind the customer having funded
@@ -133,7 +134,7 @@ export function HelperJobs() {
                   </div>
                   {j.agreed_price != null && (
                     <div className="flex items-center justify-between mt-3 pt-3 border-t border-line">
-                      <span className="font-display font-semibold text-base text-ink">₦{j.agreed_price.toLocaleString()}</span>
+                      <span className="font-display font-semibold text-base text-ink">{formatNgn(j.agreed_price)}</span>
                       {resumePath && <span className="text-brand text-xs font-bold">Continue</span>}
                     </div>
                   )}

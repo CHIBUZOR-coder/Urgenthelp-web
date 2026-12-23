@@ -15,6 +15,7 @@ import {
   type BookingResponse,
 } from '@/lib/api';
 import { setOutstandingCounterOffer, clearOutstandingCounterOffer } from '@/lib/outstandingCounterOffer';
+import { formatNgn } from '@/lib/currency';
 
 const ACTIVE_HELPER_STATUSES = ['en_route', 'in_progress'] as const;
 
@@ -179,7 +180,7 @@ export function HelperJobRequest() {
       return;
     }
     if (counterRange && (price < counterRange.min || price > counterRange.max)) {
-      setCounterError(`Counter-offer must be between ₦${counterRange.min.toLocaleString()} and ₦${counterRange.max.toLocaleString()}.`);
+      setCounterError(`Counter-offer must be between ${formatNgn(counterRange.min)} and ${formatNgn(counterRange.max)}.`);
       return;
     }
     setActing(true);
@@ -278,16 +279,16 @@ export function HelperJobRequest() {
             </span>
             <div className="font-display font-semibold text-[28px] text-ink mt-1">
               {booking.customer_offer_price != null
-                ? `₦${booking.customer_offer_price.toLocaleString()}`
+                ? formatNgn(booking.customer_offer_price)
                 : booking.min_price != null && booking.max_price != null
-                  ? `₦${booking.min_price.toLocaleString()} – ₦${booking.max_price.toLocaleString()}`
+                  ? `${formatNgn(booking.min_price)} – ${formatNgn(booking.max_price)}`
                   : booking.recommended_price != null
-                    ? `₦${booking.recommended_price.toLocaleString()}`
+                    ? formatNgn(booking.recommended_price)
                     : ''}
             </div>
             {booking.customer_offer_price != null && booking.min_price != null && booking.max_price != null && (
               <div className="text-ink-soft text-xs mt-1">
-                Fair price range: ₦{booking.min_price.toLocaleString()} – ₦{booking.max_price.toLocaleString()}
+                Fair price range: {formatNgn(booking.min_price)} – {formatNgn(booking.max_price)}
               </div>
             )}
           </div>
@@ -322,7 +323,7 @@ export function HelperJobRequest() {
               <Handshake className="w-5 h-5" />
             </span>
             <p className="font-semibold text-ink text-base">
-              You offered ₦{Number(counterPrice).toLocaleString()}
+              You offered {formatNgn(Number(counterPrice))}
             </p>
             <p className="text-ink-soft text-sm max-w-xs">
               Waiting for the customer to respond — we'll let you know as soon as they do.
@@ -335,7 +336,7 @@ export function HelperJobRequest() {
                 <span className="text-sm font-semibold text-ink">Your price</span>
                 {counterRange && (
                   <span className="text-xs text-ink-soft">
-                    ₦{counterRange.min.toLocaleString()} – ₦{counterRange.max.toLocaleString()}
+                    {formatNgn(counterRange.min)} – {formatNgn(counterRange.max)}
                   </span>
                 )}
               </div>

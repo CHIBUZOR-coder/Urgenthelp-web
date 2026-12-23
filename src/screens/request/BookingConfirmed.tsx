@@ -14,6 +14,7 @@ import {
   type PaymentStatus,
 } from '@/lib/api';
 import { Spinner } from '@/components/Spinner';
+import { formatNgn } from '@/lib/currency';
 
 export function BookingConfirmed() {
   const navigate = useNavigate();
@@ -116,7 +117,7 @@ export function BookingConfirmed() {
             <div>
               <div className="font-semibold text-ink text-sm">
                 {payment
-                  ? `₦${(payment.total_charged_kobo / 100).toLocaleString()}${isPaid ? ' paid' : ` · ${payment.status}`}`
+                  ? `${formatNgn(payment.total_charged_kobo / 100)}${isPaid ? ' paid' : ` · ${payment.status}`}`
                   : 'Payment details unavailable'}
               </div>
               <div className="text-ink-soft text-sm">

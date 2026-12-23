@@ -12,6 +12,7 @@ import {
   type BookingResponse,
   type BookingPaymentSummaryResponse,
 } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 function payoutStatusLabel(status: string | undefined): string {
   switch (status) {
@@ -102,7 +103,7 @@ export function JobDone() {
               <div>
                 <div className="font-semibold text-ink text-base">
                   {totalPaidNgn != null
-                    ? `₦${totalPaidNgn.toLocaleString()} paid`
+                    ? `${formatNgn(totalPaidNgn)} paid`
                     : 'Payment recorded'}
                 </div>
                 <div className="text-ink-soft text-sm mt-0.5">
@@ -117,12 +118,12 @@ export function JobDone() {
                 <div className="h-px bg-line" />
                 <div className="flex justify-between text-sm">
                   <span className="text-ink-soft">Service price</span>
-                  <span className="font-semibold text-ink">₦{serviceAmountNgn.toLocaleString()}</span>
+                  <span className="font-semibold text-ink">{formatNgn(serviceAmountNgn)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-ink-soft">Processing fee</span>
                   <span className="font-semibold text-ink">
-                    ₦{(payment.customer_fee_kobo / 100).toLocaleString()}
+                    {formatNgn(payment.customer_fee_kobo / 100)}
                   </span>
                 </div>
                 <div className="flex justify-between text-xs text-ink-soft">

@@ -7,6 +7,7 @@ import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
 import { useLatestNotification } from '@/context/NotificationsContext';
 import { getBooking, getBookingPaymentSummary, ApiError, type BookingResponse, type PaymentStatus } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 export function HelperJobWon() {
   const navigate = useNavigate();
@@ -134,7 +135,7 @@ export function HelperJobWon() {
                 <div className="font-semibold text-ink text-sm">{booking.address}</div>
                 <div className="text-ink-soft text-sm">
                   {booking.category_name ?? 'Service request'}
-                  {booking.agreed_price != null && ` · ₦${booking.agreed_price.toLocaleString()} for this job`}
+                  {booking.agreed_price != null && ` · ${formatNgn(booking.agreed_price)} for this job`}
                 </div>
               </div>
             </div>
@@ -146,7 +147,7 @@ export function HelperJobWon() {
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>
                   {booking.agreed_price != null
-                    ? `₦${booking.agreed_price.toLocaleString()} secured in escrow!`
+                    ? `${formatNgn(booking.agreed_price)} secured in escrow!`
                     : 'Payment secured in escrow!'}
                 </span>
               </div>
@@ -155,7 +156,7 @@ export function HelperJobWon() {
                 <Clock className="w-4 h-4 shrink-0 text-amber-600" />
                 <span>
                   Waiting for customer to fund
-                  {booking.agreed_price != null ? ` ₦${booking.agreed_price.toLocaleString()}` : ''} escrow
+                  {booking.agreed_price != null ? ` ${formatNgn(booking.agreed_price)}` : ''} escrow
                 </span>
               </div>
             )}

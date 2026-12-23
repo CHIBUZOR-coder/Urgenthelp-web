@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getBooking, getBookingPaymentSummary, requestNoShowRematch, ApiError, type PaymentStatus } from '@/lib/api';
 import { notify } from '@/lib/notify';
 import { BookingMap } from '@/components/map/BookingMap';
+import { formatNgn } from '@/lib/currency';
 
 export function Tracking() {
   const navigate = useNavigate();
@@ -255,7 +256,7 @@ export function Tracking() {
                 <div className="flex items-center gap-2.5 text-emerald-700 font-semibold text-sm">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
-                    Escrow funded{agreedPrice != null ? ` (₦${agreedPrice.toLocaleString()})` : ''} — waiting for{' '}
+                    Escrow funded{agreedPrice != null ? ` (${formatNgn(agreedPrice)})` : ''} — waiting for{' '}
                     {helperFirst} to head over
                   </span>
                 </div>
@@ -287,7 +288,7 @@ export function Tracking() {
                     className="btn btn-primary w-full mt-3 gap-2"
                   >
                     <Lock className="w-4 h-4" />
-                    Pay{agreedPrice != null ? ` ₦${agreedPrice.toLocaleString()}` : ''} into escrow
+                    Pay{agreedPrice != null ? ` ${formatNgn(agreedPrice)}` : ''} into escrow
                   </button>
                 )}
               </>

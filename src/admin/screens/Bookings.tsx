@@ -4,6 +4,7 @@ import { Spinner } from '@/components/Spinner';
 import { useAdminAuth } from '../AdminAuthContext';
 import { ADMIN_BASE } from '../adminPath';
 import { adminListBookings, ApiError, type AdminBookingItem, type BookingStatus } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 const PAGE_SIZE = 20;
 const STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'in_progress', 'completed', 'cancelled', 'disputed'];
@@ -94,7 +95,7 @@ export function AdminBookings() {
                 <td className="px-4 py-3 text-ink-soft">{b.helper_name ?? '—'}</td>
                 <td className="px-4 py-3 text-ink-soft">{b.category_name ?? '—'}</td>
                 <td className="px-4 py-3 text-ink-soft capitalize">{b.status.replace('_', ' ')}</td>
-                <td className="px-4 py-3 text-ink-soft">{b.agreed_price ? `₦${b.agreed_price.toLocaleString()}` : '—'}</td>
+                <td className="px-4 py-3 text-ink-soft">{b.agreed_price ? formatNgn(b.agreed_price) : '—'}</td>
                 <td className="px-4 py-3 text-ink-faint">{new Date(b.created_at).toLocaleDateString()}</td>
               </tr>
             ))}

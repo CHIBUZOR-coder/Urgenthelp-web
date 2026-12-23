@@ -14,6 +14,7 @@ import {
   type PaymentDetailResponse,
 } from '@/lib/api';
 import { extractPaystackAccessCode, isMockCheckoutUrl, resumePaystackTransaction } from '@/lib/paystack';
+import { formatNgn } from '@/lib/currency';
 
 type CheckoutDetails = Pick<
   InitiatePaymentResponse,
@@ -206,20 +207,20 @@ export function ReviewAndPay() {
           <div className="flex justify-between text-sm">
             <span className="text-ink-soft">Service</span>
             <span className="font-semibold text-ink">
-              {checkout ? `₦${checkout.amount_ngn.toLocaleString()}` : 'Calculated securely'}
+              {checkout ? formatNgn(checkout.amount_ngn) : 'Calculated securely'}
             </span>
           </div>
           <div className="flex justify-between text-sm mt-3">
             <span className="text-ink-soft">Customer fee</span>
             <span className="font-semibold text-ink">
-              {checkout ? `₦${checkout.customer_fee_ngn.toLocaleString()}` : 'Shown before checkout'}
+              {checkout ? formatNgn(checkout.customer_fee_ngn) : 'Shown before checkout'}
             </span>
           </div>
           <div className="h-px bg-line my-3" />
           <div className="flex justify-between">
             <span className="font-semibold text-ink text-base">Total</span>
             <span className="font-display font-semibold text-xl text-ink">
-              {checkout ? `₦${checkout.total_charged_ngn.toLocaleString()}` : 'Shown before checkout'}
+              {checkout ? formatNgn(checkout.total_charged_ngn) : 'Shown before checkout'}
             </span>
           </div>
         </div>
@@ -263,7 +264,7 @@ export function ReviewAndPay() {
                   className="btn btn-primary w-full disabled:opacity-60 gap-2"
                 >
                   {openingPopup ? <Spinner className="w-[18px] h-[18px]" /> : <Lock className="w-[18px] h-[18px]" />}
-                  {openingPopup ? 'Opening secure checkout…' : `Pay ₦${checkout.total_charged_ngn.toLocaleString()} securely`}
+                  {openingPopup ? 'Opening secure checkout…' : `Pay ${formatNgn(checkout.total_charged_ngn)} securely`}
                 </button>
                 <a
                   href={checkout.authorization_url}

@@ -13,6 +13,7 @@ import {
   type BookingResponse,
   type BookingOfferSummary,
 } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 export function WaitingForHelper() {
   const navigate = useNavigate();
@@ -226,14 +227,14 @@ export function WaitingForHelper() {
                     Countered your offer
                   </span>
                   <div className="font-display font-semibold text-2xl text-ink">
-                    ₦{offer.proposed_price!.toLocaleString()}
+                    {formatNgn(offer.proposed_price!)}
                   </div>
                   <button
                     onClick={() => void acceptCounter(offer)}
                     disabled={busy}
                     className="h-11 px-[18px] rounded-full bg-ai text-white text-sm font-bold disabled:opacity-60 w-full mt-3"
                   >
-                    {thisBusy ? 'Accepting…' : `Accept ₦${offer.proposed_price!.toLocaleString()}`}
+                    {thisBusy ? 'Accepting…' : `Accept ${formatNgn(offer.proposed_price!)}`}
                   </button>
                   <button
                     onClick={() => void declineCounter(offer)}

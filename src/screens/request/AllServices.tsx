@@ -26,6 +26,7 @@ import {
 import { Spinner } from '@/components/Spinner';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { getCategories, ApiError, type Category } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 const ICONS: { match: RegExp; icon: typeof Sparkles }[] = [
   { match: /air.?condition|\bac\b/i, icon: Wind },
@@ -137,7 +138,7 @@ export function AllServices() {
                   <Icon className="w-5 h-5" />
                 </span>
                 <span className="font-semibold text-ink text-sm">{c.name}</span>
-                <span className="text-ink-soft text-xs">From ₦{c.base_price_ngn.toLocaleString()}</span>
+                <span className="text-ink-soft text-xs">From {formatNgn(c.base_price_ngn)}</span>
               </button>
             );
           })}

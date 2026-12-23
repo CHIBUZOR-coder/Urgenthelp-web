@@ -70,8 +70,8 @@ function activeBookingPath(booking: BookingResponse): string {
 }
 
 const SERVICES = [
-  { icon: Sparkles, label: 'Cleaning', caption: 'From ₦12k', active: true },
-  { icon: Shirt, label: 'Laundry', caption: 'From ₦4k', active: true },
+  { icon: Sparkles, label: 'Cleaning', caption: 'From ₦ 12k', active: true },
+  { icon: Shirt, label: 'Laundry', caption: 'From ₦ 4k', active: true },
   { icon: Wrench, label: 'Plumbing', caption: 'Quote first', active: true },
   { icon: Zap, label: 'Electrical', caption: 'Quote first', active: true },
   { icon: Fuel, label: 'Generator', caption: 'Quote first', active: true },

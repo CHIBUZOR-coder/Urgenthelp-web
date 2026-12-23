@@ -5,6 +5,7 @@ import { PaginationControls } from '@/components/Pagination';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { useAuth } from '@/context/AuthContext';
 import { getHelperEarnings, getPayouts, type HelperEarningsResponse, type PayoutResponse } from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 import { Spinner } from '@/components/Spinner';
 
 export function HelperEarnings() {
@@ -49,7 +50,7 @@ export function HelperEarnings() {
             {!accessToken
               ? 'Sign in required'
               : thisWeekTotal !== null
-                ? `₦${Math.round(thisWeekTotal).toLocaleString()}`
+                ? formatNgn(Math.round(thisWeekTotal))
                 : payouts.initialLoading
                   ? 'Loading…'
                   : `${payouts.total} payout${payouts.total === 1 ? '' : 's'}`}
@@ -57,7 +58,7 @@ export function HelperEarnings() {
           {earnings && earnings.awaiting_confirmation_count > 0 && (
             <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-white">
               <Lock className="w-3.5 h-3.5" />
-              ₦{Math.round(earnings.awaiting_confirmation_ngn).toLocaleString()} in escrow ({earnings.awaiting_confirmation_count} awaiting confirmation)
+              {formatNgn(Math.round(earnings.awaiting_confirmation_ngn))} in escrow ({earnings.awaiting_confirmation_count} awaiting confirmation)
             </div>
           )}
         </div>
@@ -78,7 +79,7 @@ export function HelperEarnings() {
               <div key={label} className="bg-panel border border-line rounded-card-lg p-3.5">
                 <div className="text-xs text-ink-soft">{label}</div>
                 <div className="font-display font-semibold text-lg text-ink mt-1">
-                  ₦{Math.round(bucket.settled_ngn + bucket.pending_ngn).toLocaleString()}
+                  {formatNgn(Math.round(bucket.settled_ngn + bucket.pending_ngn))}
                 </div>
                 <div className="text-[11px] text-ink-faint mt-0.5">
                   {bucket.jobs_count} job{bucket.jobs_count === 1 ? '' : 's'}
@@ -119,7 +120,7 @@ export function HelperEarnings() {
                     {p.failure_reason ? ` · ${p.failure_reason}` : ''}
                   </div>
                 </div>
-                <span className="font-display font-semibold text-sm text-ink shrink-0">₦{p.amount_ngn.toLocaleString()}</span>
+                <span className="font-display font-semibold text-sm text-ink shrink-0">{formatNgn(p.amount_ngn)}</span>
               </div>
             ))}
           </div>

@@ -5,6 +5,7 @@ import { Pagination } from 'swiper/modules';
 import type { Swiper as SwiperType } from 'swiper';
 import { BadgeCheck, Star, Lock } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
+import { formatNgn } from '@/lib/currency';
 import 'swiper/css';
 import 'swiper/css/pagination';
 
@@ -73,7 +74,7 @@ export function Onboarding() {
             <img src="/figma/onboarding-2-kitchen.png" alt="" className="absolute inset-0 w-full h-full object-cover" />
             <div className="relative bg-white rounded-[20px] p-4 flex flex-col gap-2 shadow-card">
               <span className="text-xs text-ink-soft">Fair price · Deep clean, 3 bed</span>
-              <span className="font-display font-semibold text-xl text-ink">₦18,000 – ₦24,000</span>
+              <span className="font-display font-semibold text-xl text-ink">{formatNgn(18000)} – {formatNgn(24000)}</span>
               <span className="h-2 rounded-pill bg-panel-2 block" />
             </div>
           </div>
@@ -95,7 +96,7 @@ export function Onboarding() {
                 <Lock className="w-[22px] h-[22px] text-brand" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="font-semibold text-ink text-base">₦22,300 held safely</div>
+                <div className="font-semibold text-ink text-base">{formatNgn(22300)} held safely</div>
                 <div className="text-xs text-ink-soft mt-0.5">Released when you confirm</div>
               </div>
             </div>
