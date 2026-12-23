@@ -847,8 +847,27 @@ export function declineCounterOffer(bookingId: string, offerId: string, accessTo
   );
 }
 
-export function markBookingEnRoute(bookingId: string, accessToken: string) {
-  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/en-route`, { method: 'POST' }, accessToken);
+// The backend now optionally accepts a GPS coordinate seeded at the
+// en_route/in_progress transition (confirmed live 2026-12-23 against a
+// fresh OpenAPI pull: both endpoints take an optional
+// BookingLocationUpdateRequest body). It's a one-time snapshot, not a
+// live feed — there's still no endpoint to push/poll a continuously
+// tracked position.
+export interface BookingLocationUpdate {
+  latitude: number;
+  longitude: number;
+}
+
+export function markBookingEnRoute(
+  bookingId: string,
+  accessToken: string,
+  location?: BookingLocationUpdate
+) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/en-route`,
+    { method: 'POST', body: location ? JSON.stringify(location) : undefined },
+    accessToken
+  );
 }
 
 // Live-confirmed 2026-12-22: only valid while status === 'accepted' (not
@@ -863,8 +882,16 @@ export function requestNoShowRematch(bookingId: string, accessToken: string) {
   return request<BookingResponse>(`/api/v1/bookings/${bookingId}/no-show-rematch`, { method: 'POST' }, accessToken);
 }
 
-export function startBooking(bookingId: string, accessToken: string) {
-  return request<BookingResponse>(`/api/v1/bookings/${bookingId}/start`, { method: 'POST' }, accessToken);
+export function startBooking(
+  bookingId: string,
+  accessToken: string,
+  location?: BookingLocationUpdate
+) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/start`,
+    { method: 'POST', body: location ? JSON.stringify(location) : undefined },
+    accessToken
+  );
 }
 
 // Replaces the old completeBooking()/`/complete` call, which the live

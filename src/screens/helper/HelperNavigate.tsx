@@ -8,6 +8,25 @@ import { getBooking, markBookingEnRoute, startBooking, ApiError, type BookingRes
 import { BookingMap } from '@/components/map/BookingMap';
 import { buildGoogleMapsNavUrl, buildWazeNavUrl } from '@/lib/navigation';
 
+// Resolves to a coordinate if the browser gets a GPS fix within
+// timeoutMs, or null otherwise — never rejects, so callers can await it
+// without a try/catch just to keep going when location isn't available.
+function getCurrentPositionOnce(
+  timeoutMs: number
+): Promise<{ latitude: number; longitude: number } | null> {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) {
+      resolve(null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+      () => resolve(null),
+      { timeout: timeoutMs }
+    );
+  });
+}
+
 export function HelperNavigate() {
   const navigate = useNavigate();
   const { bookingId } = useParams<{ bookingId: string }>();
@@ -15,10 +34,10 @@ export function HelperNavigate() {
   const [booking, setBooking] = useState<BookingResponse | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // One-shot position, not live-tracked — there's no backend endpoint to
-  // push a helper's live location against a booking (confirmed against the
-  // live API spec), so this is just "where you are now" context, not a
-  // moving dot.
+  // One-shot position, not live-tracked — the backend only accepts a GPS
+  // coordinate seeded at the en_route/in_progress transition itself (see
+  // below), not a continuously pushed/polled feed, so this is just
+  // "where you are now" context, not a moving dot.
   const [myPosition, setMyPosition] = useState<{ latitude: number; longitude: number } | null>(null);
   // Guards against React StrictMode's dev-mode double-invoke firing this
   // effect's network call twice and racing itself.
@@ -27,7 +46,10 @@ export function HelperNavigate() {
   const wazeUrl = booking ? buildWazeNavUrl(booking.latitude, booking.longitude) : null;
 
   // Reaching this screen is the "I'm heading there now" moment — fire
-  // en-route immediately rather than requiring a separate confirmation tap.
+  // en-route as soon as possible rather than requiring a separate
+  // confirmation tap. Waits up to 2.5s for a GPS fix first so the backend's
+  // new optional location-seeding can actually get a real coordinate most
+  // of the time, without blocking indefinitely if GPS is slow/denied.
   // Best-effort only: if this fails (race, network blip), onArrived below
   // re-checks the real status and recovers instead of assuming it worked.
   // The one case that can't recover: the customer cancelled moments ago —
@@ -38,7 +60,11 @@ export function HelperNavigate() {
   useEffect(() => {
     if (!accessToken || !bookingId || enRouteFired.current) return;
     enRouteFired.current = true;
-    markBookingEnRoute(bookingId, accessToken)
+    getCurrentPositionOnce(2500)
+      .then((position) => {
+        if (position) setMyPosition(position);
+        return markBookingEnRoute(bookingId, accessToken, position ?? undefined);
+      })
       .then(setBooking)
       .catch((enRouteErr) => {
         // Live backend now requires escrow payment before a helper can go
@@ -62,15 +88,6 @@ export function HelperNavigate() {
       });
   }, [accessToken, bookingId, navigate]);
 
-  useEffect(() => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => setMyPosition({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
-      () => {},
-      { timeout: 4000 }
-    );
-  }, []);
-
   // No backend concept of an arrival code (POST .../start takes no body) —
   // "I've arrived" starts the job directly instead of going through a code
   // screen. Re-checks the booking's real status first rather than trusting
@@ -86,11 +103,11 @@ export function HelperNavigate() {
       const current = await getBooking(bookingId, accessToken);
       let status: BookingStatus = current.status;
       if (status === 'accepted') {
-        const updated = await markBookingEnRoute(bookingId, accessToken);
+        const updated = await markBookingEnRoute(bookingId, accessToken, myPosition ?? undefined);
         status = updated.status;
       }
       if (status !== 'in_progress') {
-        await startBooking(bookingId, accessToken);
+        await startBooking(bookingId, accessToken, myPosition ?? undefined);
       }
       navigate(`/helper/job-in-progress/${bookingId}`);
     } catch (err) {

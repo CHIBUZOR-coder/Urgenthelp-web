@@ -95,6 +95,26 @@ describe('HelperNavigate external navigation links', () => {
     expect(wazeLink.getAttribute('href')).toBe('https://waze.com/ul?ll=6.5021,3.5097&navigate=yes');
   });
 
+  it('seeds the en-route call with a GPS fix when one resolves in time', async () => {
+    vi.mocked(markBookingEnRoute).mockResolvedValue(booking);
+    const getCurrentPosition = vi.fn((success: PositionCallback) => {
+      success({
+        coords: { latitude: 6.45, longitude: 3.4 },
+      } as GeolocationPosition);
+    });
+    vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
+
+    renderScreen();
+
+    await screen.findByRole('link', { name: /navigate in google maps/i });
+    expect(markBookingEnRoute).toHaveBeenCalledWith('booking-1', 'test-token', {
+      latitude: 6.45,
+      longitude: 3.4,
+    });
+
+    vi.unstubAllGlobals();
+  });
+
   it('omits the nav links while still loading the booking', async () => {
     vi.mocked(markBookingEnRoute).mockImplementation(() => new Promise(() => {}));
 
