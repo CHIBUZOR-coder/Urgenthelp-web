@@ -1123,11 +1123,12 @@ export interface RouteResponse {
   duration_seconds: number;
   // [longitude, latitude] pairs, in travel order.
   geometry: [number, number][];
-  // True when OSRM (real road routing) was unavailable and this is a
-  // straight-line Haversine estimate instead — confirmed live as of
-  // 2026-12-13 that OSRM isn't up yet, so this is currently always true.
-  // Render identically either way; it'll start tracing real roads with no
-  // frontend change once OSRM comes online.
+  // True when OSRM (real road routing) is unavailable and this is a
+  // straight-line Haversine estimate instead. OSRM came online on the
+  // live backend as of 2026-12-23 (confirmed live: a real route call now
+  // returns a multi-point road-traced polyline with is_fallback: false),
+  // so this now only flips true on an actual OSRM outage. Render
+  // identically either way — no frontend change was needed.
   is_fallback?: boolean;
 }
 
