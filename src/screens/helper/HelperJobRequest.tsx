@@ -355,7 +355,12 @@ export function HelperJobRequest() {
                     setCounterError(null);
                   }}
                   placeholder={booking.recommended_price?.toString() ?? ''}
-                  className="flex-1 bg-transparent outline-none text-ink placeholder:text-ink-faint"
+                  // Hides the browser's default up/down spinner — it renders
+                  // in plain grey with no way to recolor it to match the
+                  // brand-blue pill it sits inside, so it's removed rather
+                  // than left clashing. ₦ + typed digits is plenty for entering
+                  // a price; nobody needs to click-click-click to ₦10,800.
+                  className="flex-1 bg-transparent outline-none text-ink placeholder:text-ink-faint [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
             </label>
