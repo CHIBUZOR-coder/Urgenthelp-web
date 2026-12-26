@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Phone, MessageCircle, Navigation, ExternalLink } from 'lucide-react';
+import { ChevronLeft, Phone, MessageCircle, Navigation, ExternalLink, AlertTriangle } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
 import { getBooking, markBookingEnRoute, startBooking, ApiError, type BookingResponse, type BookingStatus } from '@/lib/api';
-import { BookingMap } from '@/components/map/BookingMap';
+import { JourneyMap } from '@/components/map/JourneyMap';
+import { useBookingTracking } from '@/hooks/useBookingTracking';
+import { formatEta, formatDistance } from '@/lib/formatRoute';
 import { buildGoogleMapsNavUrl, buildWazeNavUrl } from '@/lib/navigation';
 
 // Resolves to a coordinate if the browser gets a GPS fix within
@@ -44,6 +46,21 @@ export function HelperNavigate() {
   const enRouteFired = useRef(false);
   const googleMapsUrl = booking ? buildGoogleMapsNavUrl(booking.latitude, booking.longitude) : null;
   const wazeUrl = booking ? buildWazeNavUrl(booking.latitude, booking.longitude) : null;
+
+  // Confirmed live 2026-12-26: the backend's WS tracking route now does a
+  // real authorization check (403 for a mismatched/not-yet-en_route booking)
+  // instead of 404ing outright — it's live. As the helper, this both
+  // receives the shared route and pushes this device's real GPS upstream
+  // (the hook handles the watchPosition/throttling itself), replacing the
+  // one-shot "where you are now" pin this screen used to show instead.
+  const isEnRoute = booking?.status === 'en_route';
+  const tracking = useBookingTracking({
+    bookingId,
+    bookingStatus: booking?.status,
+    role: 'helper',
+    accessToken,
+    enabled: Boolean(isEnRoute && !starting && !error),
+  });
 
   // Reaching this screen is the "I'm heading there now" moment — fire
   // en-route as soon as possible rather than requiring a separate
@@ -102,12 +119,15 @@ export function HelperNavigate() {
     try {
       const current = await getBooking(bookingId, accessToken);
       let status: BookingStatus = current.status;
+      const currentCoords = tracking.location
+        ? { latitude: tracking.location.latitude, longitude: tracking.location.longitude }
+        : (myPosition ?? undefined);
       if (status === 'accepted') {
-        const updated = await markBookingEnRoute(bookingId, accessToken, myPosition ?? undefined);
+        const updated = await markBookingEnRoute(bookingId, accessToken, currentCoords);
         status = updated.status;
       }
       if (status !== 'in_progress') {
-        await startBooking(bookingId, accessToken, myPosition ?? undefined);
+        await startBooking(bookingId, accessToken, currentCoords);
       }
       navigate(`/helper/job-in-progress/${bookingId}`);
     } catch (err) {
@@ -141,10 +161,12 @@ export function HelperNavigate() {
     <FlowScreenShell>
       <div className="relative h-[280px] md:h-[320px] bg-panel-2 overflow-hidden shrink-0">
         {booking ? (
-          <BookingMap
+          <JourneyMap
             destination={{ latitude: booking.latitude, longitude: booking.longitude, label: booking.address }}
-            you={myPosition}
-            accessToken={accessToken}
+            helperLocation={isEnRoute ? tracking.location : null}
+            route={isEnRoute ? tracking.route : null}
+            isLocationStale={isEnRoute ? tracking.isLocationStale : false}
+            locationAgeSeconds={isEnRoute ? tracking.locationAgeSeconds : null}
             heightClassName="h-full"
           />
         ) : (
@@ -172,7 +194,15 @@ export function HelperNavigate() {
             <h1 className="font-display font-semibold text-xl text-ink truncate">
               {booking ? booking.address : 'Loading address…'}
             </h1>
-            <div className="text-ink-soft text-sm mt-0.5">{booking?.category_name ?? ''}</div>
+            <div className="text-ink-soft text-sm mt-0.5 flex items-center gap-2">
+              <span>{booking?.category_name ?? ''}</span>
+              {isEnRoute && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+                  On the way · Live GPS
+                </span>
+              )}
+            </div>
           </div>
           <button
             onClick={() => bookingId && navigate(`/helper/chat/${bookingId}`)}
@@ -210,6 +240,36 @@ export function HelperNavigate() {
                 </a>
               </div>
             )}
+          </div>
+        )}
+
+        {isEnRoute && tracking.route && (
+          <div data-testid="helper-eta-card" className="bg-[#EDF2FC] rounded-card-lg p-4 mt-4 flex items-center gap-3">
+            <Navigation className="w-5 h-5 text-brand shrink-0" aria-hidden="true" />
+            <div>
+              <div className="text-xs font-medium text-ink-soft">Estimated arrival</div>
+              <div className="font-display font-semibold text-lg text-ink">
+                {formatEta(tracking.route.duration_seconds)} · {formatDistance(tracking.route.distance_meters)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {isEnRoute && (tracking.connectionState === 'reconnecting' || tracking.connectionState === 'error') && (
+          <div data-testid="helper-link-error" className="bg-amber-50 rounded-card-lg p-3.5 mt-4 flex items-center gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" aria-hidden="true" />
+            <p className="text-amber-800 text-sm">
+              {tracking.connectionState === 'error'
+                ? `Live tracking link dropped${tracking.lastError ? `: ${tracking.lastError.detail}` : '.'}`
+                : 'Reconnecting live tracking…'}
+            </p>
+          </div>
+        )}
+
+        {isEnRoute && tracking.geoError && (
+          <div data-testid="helper-geo-error" className="bg-amber-50 rounded-card-lg p-3.5 mt-4 flex items-center gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" aria-hidden="true" />
+            <p className="text-amber-800 text-sm">{tracking.geoError}</p>
           </div>
         )}
 

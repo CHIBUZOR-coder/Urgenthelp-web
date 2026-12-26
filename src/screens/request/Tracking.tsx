@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Phone, MessageCircle, ShieldCheck, Siren, RefreshCw, Lock, CheckCircle2 } from 'lucide-react';
+import { ChevronLeft, Phone, MessageCircle, ShieldCheck, Siren, RefreshCw, Lock, CheckCircle2, Navigation } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { UserAvatar } from '@/components/UserAvatar';
@@ -8,8 +8,10 @@ import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
 import { getBooking, getBookingPaymentSummary, requestNoShowRematch, ApiError, type PaymentStatus } from '@/lib/api';
 import { notify } from '@/lib/notify';
-import { BookingMap } from '@/components/map/BookingMap';
+import { JourneyMap } from '@/components/map/JourneyMap';
+import { useBookingTracking } from '@/hooks/useBookingTracking';
 import { formatNgn } from '@/lib/currency';
+import { formatEta, formatDistance } from '@/lib/formatRoute';
 
 export function Tracking() {
   const navigate = useNavigate();
@@ -27,11 +29,6 @@ export function Tracking() {
   const [cancelled, setCancelled] = useState(false);
   const [pollPaused, setPollPaused] = useState(false);
   const [destination, setDestination] = useState<{ latitude: number; longitude: number } | null>(null);
-  // One-shot "you are here" context pin — not live-tracked, just where the
-  // customer is right now. There's no backend endpoint for a helper's live
-  // moving position (confirmed against the live API spec), so this map
-  // intentionally shows static points rather than a fabricated moving dot.
-  const [myPosition, setMyPosition] = useState<{ latitude: number; longitude: number } | null>(null);
   // Needed for the pay-into-escrow prompt below (amount, button label) —
   // the rest of this screen only ever needed destination/status from the
   // booking, not the whole object.
@@ -44,6 +41,19 @@ export function Tracking() {
   const stopped = useRef(false);
   const controller = useRef<AbortController | null>(null);
   const helperFirst = selectedHelper?.display_name.split(' ')[0] ?? 'Your helper';
+
+  // Confirmed live 2026-12-26: the backend's WS tracking route now does a
+  // real authorization check (403 for a mismatched/not-yet-en_route
+  // booking) instead of 404ing outright — it's live. Only connects once
+  // the booking is actually 'en_route'; a real helper GPS feed replaces
+  // the one-shot "you are here" pin this screen used to show instead.
+  const tracking = useBookingTracking({
+    bookingId,
+    bookingStatus: serverStatus,
+    role: 'customer',
+    accessToken,
+    enabled: !cancelled,
+  });
 
   const stopAndNavigate = useCallback((path: string) => {
     stopped.current = true;
@@ -115,15 +125,6 @@ export function Tracking() {
     };
   }, [accessToken, bookingId, contextBookingId, navigate, poll, pollPaused, routeBookingId, setBookingId]);
 
-  useEffect(() => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => setMyPosition({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
-      () => {},
-      { timeout: 4000 }
-    );
-  }, []);
-
   // Surfaces the pay-into-escrow prompt right here instead of leaving the
   // customer to discover it in the Bookings list — matches the backend's
   // own gate (helper can't go en-route until this is paid). 404s (no
@@ -191,10 +192,12 @@ export function Tracking() {
     <FlowScreenShell>
       <div className="relative h-[280px] md:h-[320px] bg-panel-2 overflow-hidden shrink-0">
         {destination ? (
-          <BookingMap
+          <JourneyMap
             destination={{ ...destination, label: 'Job address' }}
-            you={myPosition}
-            accessToken={accessToken}
+            helperLocation={serverStatus === 'en_route' ? tracking.location : null}
+            route={serverStatus === 'en_route' ? tracking.route : null}
+            isLocationStale={serverStatus === 'en_route' ? tracking.isLocationStale : false}
+            locationAgeSeconds={serverStatus === 'en_route' ? tracking.locationAgeSeconds : null}
             heightClassName="h-full"
           />
         ) : (
@@ -236,16 +239,42 @@ export function Tracking() {
           )}
         </div>
 
+        {serverStatus === 'en_route' && tracking.route && (
+          <div
+            data-testid="tracking-eta-card"
+            className="bg-[#EDF2FC] rounded-card-lg p-4 mt-5 flex items-center gap-3"
+          >
+            <Navigation className="w-5 h-5 text-brand shrink-0" aria-hidden="true" />
+            <div>
+              <div className="text-xs font-medium text-ink-soft">Estimated arrival</div>
+              <div className="font-display font-semibold text-lg text-ink">
+                {formatEta(tracking.route.duration_seconds)} · {formatDistance(tracking.route.distance_meters)}
+              </div>
+            </div>
+          </div>
+        )}
+
         {persistentError ? (
           <div className="bg-red-50 rounded-card-lg p-4 mt-5">
             <div className="flex items-center gap-2 text-red-700"><RefreshCw className="w-4 h-4" /><span className="font-semibold text-sm">Status unavailable</span></div>
             <p aria-live="polite" className="text-red-700 text-sm mt-1">{persistentError}</p>
             <button onClick={retry} className="btn btn-primary w-full mt-3">Retry</button>
           </div>
-        ) : !loaded ? (
+        ) : !loaded || (serverStatus === 'en_route' && !tracking.route) ? (
           <div className="bg-[#EDF2FC] rounded-card-lg p-3.5 flex items-center gap-3 mt-5">
             <ShieldCheck className="w-5 h-5 text-brand shrink-0" />
-            <p className="text-ink-soft text-sm flex items-center gap-2"><Spinner className="w-4 h-4" /> Checking live booking status</p>
+            <p className="text-ink-soft text-sm flex items-center gap-2">
+              <Spinner className="w-4 h-4" />
+              {!loaded
+                ? 'Checking live booking status'
+                : tracking.connectionState === 'error'
+                  ? `Live tracking unavailable${tracking.lastError ? `: ${tracking.lastError.detail}` : '.'}`
+                  : tracking.connectionState === 'reconnecting'
+                    ? 'Reconnecting to live tracking…'
+                    : tracking.connectionState === 'connected'
+                      ? "Connected — waiting for your helper's first GPS update…"
+                      : 'Waiting for live helper GPS route…'}
+            </p>
           </div>
         ) : null}
 

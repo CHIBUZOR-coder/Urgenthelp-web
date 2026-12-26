@@ -17,12 +17,30 @@ vi.mock('@/components/shell/FlowScreenShell', () => ({
   FlowScreenShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
-// BookingMap pulls in maplibre-gl, which needs a real canvas/WebGL context —
+// JourneyMap pulls in maplibre-gl, which needs a real canvas/WebGL context —
 // not available in jsdom. The nav-links feature under test has no
 // dependency on the map itself, so stub it out same as AppShell/
 // FlowScreenShell above.
-vi.mock('@/components/map/BookingMap', () => ({
-  BookingMap: () => <div data-testid="booking-map-stub" />,
+vi.mock('@/components/map/JourneyMap', () => ({
+  JourneyMap: () => <div data-testid="journey-map-stub" />,
+}));
+
+// useBookingTracking opens a real WebSocket and watches geolocation — not
+// available/meaningful in jsdom, and orthogonal to the nav-links feature
+// under test. Stub it to the idle/disconnected shape it'd have before any
+// real frame arrives.
+const trackingResult = vi.hoisted(() => ({
+  connectionState: 'idle' as const,
+  location: null,
+  route: null,
+  isLocationStale: false,
+  locationAgeSeconds: null,
+  endedReason: null,
+  lastError: null,
+  geoError: null,
+}));
+vi.mock('@/hooks/useBookingTracking', () => ({
+  useBookingTracking: () => trackingResult,
 }));
 
 vi.mock('@/lib/api', async (importOriginal) => {

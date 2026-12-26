@@ -1173,6 +1173,51 @@ export function getRoute(
   return request<RouteResponse>(`/api/v1/geo/route?${q.toString()}`, {}, accessToken);
 }
 
+// --- Live tracking (WebSocket) ---
+//
+// Confirmed live 2026-12-26: the WS upgrade at /api/v1/ws/tracking/{id}
+// used to 404 outright (route didn't exist). It now returns 403 instead —
+// a real authorization check (wrong booking/not party to it, or booking
+// not yet 'en_route') rather than a missing route — so the backend has
+// shipped this. Ported from the feat/paystack-checkout-and-booking-ux
+// branch, which had this built out against the same contract already.
+
+export interface TrackingWsTicketResponse {
+  ticket: string;
+  expires_in_seconds: number;
+}
+
+export function issueTrackingWsTicket(accessToken: string, signal?: AbortSignal) {
+  return request<TrackingWsTicketResponse>(
+    '/api/v1/tracking/ws-ticket',
+    { method: 'POST', ...(signal ? { signal } : {}) },
+    accessToken
+  );
+}
+
+export function buildTrackingWsUrl(bookingId: string, ticket: string, baseUrl: string = API_BASE_URL): string {
+  const normalizedBase = baseUrl.replace(/\/+$/, '');
+  let wsBase: string;
+  if (/^https:\/\//i.test(normalizedBase)) {
+    wsBase = normalizedBase.replace(/^https:\/\//i, 'wss://');
+  } else if (/^http:\/\//i.test(normalizedBase)) {
+    wsBase = normalizedBase.replace(/^http:\/\//i, 'ws://');
+  } else if (/^wss?:\/\//i.test(normalizedBase)) {
+    wsBase = normalizedBase;
+  } else if (typeof window !== 'undefined' && window.location?.host) {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const prefix = normalizedBase
+      ? normalizedBase.startsWith('/')
+        ? normalizedBase
+        : `/${normalizedBase}`
+      : '';
+    wsBase = `${protocol}//${window.location.host}${prefix}`;
+  } else {
+    wsBase = `wss://${normalizedBase}`;
+  }
+  return `${wsBase}/api/v1/ws/tracking/${encodeURIComponent(bookingId)}?ticket=${encodeURIComponent(ticket)}`;
+}
+
 export interface NearbyHelperResponse {
   helper_id: string;
   profile_id: string;
