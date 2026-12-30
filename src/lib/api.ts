@@ -1159,20 +1159,6 @@ export interface RouteResponse {
   is_fallback?: boolean;
 }
 
-export function getRoute(
-  origin: { latitude: number; longitude: number },
-  destination: { latitude: number; longitude: number },
-  accessToken: string
-) {
-  const q = new URLSearchParams({
-    origin_lat: String(origin.latitude),
-    origin_lng: String(origin.longitude),
-    dest_lat: String(destination.latitude),
-    dest_lng: String(destination.longitude),
-  });
-  return request<RouteResponse>(`/api/v1/geo/route?${q.toString()}`, {}, accessToken);
-}
-
 // --- Live tracking (WebSocket) ---
 //
 // Confirmed live 2026-12-26: the WS upgrade at /api/v1/ws/tracking/{id}
