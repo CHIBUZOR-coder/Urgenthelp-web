@@ -332,7 +332,7 @@ export function LocationPicker({
         )}
         {!import.meta.env.VITE_LOCATIONIQ_API_KEY && (
           <p className="text-ink-faint text-xs mt-1">
-            Address search needs a location service key — use a landmark or your current location for now.
+            Address search needs a location service key. Use a landmark or your current location for now.
           </p>
         )}
       </div>
@@ -362,7 +362,7 @@ export function LocationPicker({
           <Users className="w-3.5 h-3.5 shrink-0" />
           {nearbyCount > 0
             ? `${nearbyCount} helper${nearbyCount === 1 ? '' : 's'} active near this spot`
-            : 'No helpers nearby yet — response may take longer here'}
+            : 'No helpers nearby yet, so a response may take longer here'}
         </div>
       )}
 

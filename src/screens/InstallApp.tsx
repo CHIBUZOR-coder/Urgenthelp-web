@@ -60,13 +60,13 @@ export function InstallApp() {
             </div>
             <div className="flex items-start gap-3 py-2">
               <span className="w-7 h-7 rounded-full bg-[#EDF2FC] text-brand font-bold text-sm flex items-center justify-center shrink-0">3</span>
-              <p className="text-ink text-sm">Tap "Add" — Urgent Help now has its own icon on your home screen.</p>
+              <p className="text-ink text-sm">Tap "Add". Urgent Help now has its own icon on your home screen.</p>
             </div>
           </div>
         ) : (
           <div className="bg-panel border border-line rounded-card-lg p-4 mt-6">
             <p className="text-ink-soft text-sm">
-              Open this page in your phone's browser (Safari on iPhone, Chrome on Android) to install it — this
+              Open this page in your phone's browser (Safari on iPhone, Chrome on Android) to install it. This
               option isn't available in your current browser.
             </p>
           </div>

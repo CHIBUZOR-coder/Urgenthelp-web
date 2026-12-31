@@ -121,7 +121,7 @@ export function RescheduleBooking() {
         <div className="px-5 md:px-8 pt-10 flex-1 flex flex-col items-center text-center">
           <p className="text-ink-soft text-base">
             {isUnderway
-              ? "Your helper is already on the way or has started — this booking can no longer be rescheduled."
+              ? 'Your helper is already on the way or has started, so this booking can no longer be rescheduled.'
               : `This booking is already ${blockedStatus}.`}
           </p>
           <button onClick={() => navigate('/bookings')} className="btn btn-primary w-full mt-6">

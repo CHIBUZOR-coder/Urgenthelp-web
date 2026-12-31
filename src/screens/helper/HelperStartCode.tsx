@@ -60,7 +60,7 @@ export function HelperStartCode() {
             />
           ))}
         </div>
-        {wrong && <p className="text-center text-danger text-sm mt-3">That code doesn't match — ask them to check again.</p>}
+        {wrong && <p className="text-center text-danger text-sm mt-3">That code doesn't match. Ask them to check again.</p>}
 
         <button
           type="button"

@@ -213,7 +213,7 @@ export function AdminDisputeDetail() {
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Resolution notes (min 5 characters) — recorded on the booking"
+                  placeholder="Resolution notes, min 5 characters (recorded on the booking)"
                   rows={3}
                   className="bg-white border border-line rounded-xl px-3 py-2 text-sm outline-none focus:border-brand focus:border-2 resize-none"
                 />

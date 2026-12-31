@@ -98,7 +98,7 @@ export function HelperNavigate() {
           .catch((err) => {
             setError(
               err instanceof ApiError && (err.status === 403 || err.status === 404)
-                ? 'This job is no longer available — it may have been cancelled.'
+                ? 'This job is no longer available. It may have been cancelled.'
                 : 'Could not load this job. Please try again.'
             );
           });

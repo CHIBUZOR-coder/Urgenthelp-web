@@ -25,7 +25,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
           <h1 className="font-display font-semibold text-xl text-ink">Something went wrong</h1>
           <p className="text-ink-soft text-sm max-w-sm">
-            We hit an unexpected error. Try reloading the page — if it keeps happening, let us know.
+            We hit an unexpected error. Try reloading the page, and let us know if it keeps happening.
           </p>
           <button onClick={() => window.location.reload()} className="btn btn-primary px-6">
             Reload

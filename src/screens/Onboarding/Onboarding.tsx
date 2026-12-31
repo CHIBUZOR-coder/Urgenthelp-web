@@ -83,7 +83,7 @@ export function Onboarding() {
               Know the fair price before you book
             </h1>
             <p className="text-ink-soft text-base mt-2.5">
-              We show a fair range upfront. Helpers can adjust a little — never more than 30%.
+              We show a fair range upfront. Helpers can adjust a little, never more than 30%.
             </p>
           </div>
         </SwiperSlide>

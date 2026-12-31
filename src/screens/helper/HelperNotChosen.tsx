@@ -15,7 +15,7 @@ export function HelperNotChosen() {
           This job was assigned to another helper
         </h1>
         <p className="text-ink-soft text-base mt-2 max-w-xs">
-          Keep an eye out — new jobs come in all the time.
+          Keep an eye out. New jobs come in all the time.
         </p>
 
         <div className="mt-auto pb-8 pt-8 w-full">

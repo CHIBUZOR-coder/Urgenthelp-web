@@ -134,7 +134,7 @@ export function HelperAreaHours() {
       <div className="px-5 md:px-8 pt-4 flex-1 flex flex-col">
         <h2 className="font-display font-semibold text-lg text-ink">Where do you work?</h2>
         <p className="text-ink-faint text-xs mt-1 mb-1">
-          Customers near your actual location find you first — this matters more than the address text.
+          Customers near your actual location find you first, which matters more than the address text.
         </p>
         <LocationPicker
           value={location}

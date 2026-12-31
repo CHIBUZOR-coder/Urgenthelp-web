@@ -65,7 +65,7 @@ export function CancelBooking() {
     setCancelling(true);
     setError(null);
     try {
-      const fullReason = comment.trim() ? `${reason} — ${comment.trim()}` : reason;
+      const fullReason = comment.trim() ? `${reason}: ${comment.trim()}` : reason;
       await cancelBooking(bookingId, fullReason, accessToken);
       reset();
       navigate('/bookings');
@@ -95,7 +95,7 @@ export function CancelBooking() {
         <div className="px-5 md:px-8 pt-10 flex-1 flex flex-col items-center text-center">
           <p className="text-ink-soft text-base">
             {isUnderway
-              ? "Your helper is already on the way or has started — this booking can no longer be cancelled."
+              ? 'Your helper is already on the way or has started, so this booking can no longer be cancelled.'
               : `This booking is already ${blockedStatus}.`}
           </p>
           <button onClick={() => navigate('/bookings')} className="btn btn-primary w-full mt-6">
@@ -143,7 +143,7 @@ export function CancelBooking() {
         <textarea
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="Optional — tell us more"
+          placeholder="Tell us more (optional)"
           rows={3}
           className="mt-3 w-full bg-white border border-line rounded-2xl px-4 py-3 outline-none text-ink placeholder:text-ink-faint focus:border-brand focus:border-2 resize-none"
         />

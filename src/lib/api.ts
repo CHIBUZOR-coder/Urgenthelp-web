@@ -48,7 +48,7 @@ function redactBody(raw: RequestInit['body']) {
 // already handles most backend strings reasonably as-is.
 const FRIENDLY_MESSAGE_BY_CODE: Record<string, string> = {
   BOOKING_INVALID_STATE_TRANSITION: 'This job has already moved to a different stage. Try refreshing the screen.',
-  HELPER_BUSY: "You're already working on another job — finish or cancel it before starting a new one.",
+  HELPER_BUSY: "You're already working on another job. Finish or cancel it before starting a new one.",
   BOOKING_NO_HELPERS_AVAILABLE: 'No helpers are available nearby for this service right now. Please try again shortly.',
   PAYMENT_REQUIRED: 'Payment must be completed before this job can continue.',
   HELPER_PAYOUT_ACCOUNT_REQUIRED: 'Add and verify a payout account before accepting jobs.',

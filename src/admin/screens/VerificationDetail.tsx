@@ -104,7 +104,7 @@ export function AdminVerificationDetail() {
         <button onClick={() => navigate(`${ADMIN_BASE}/verifications`)} className="inline-flex items-center gap-1.5 text-ink-soft text-sm mb-4">
           <ChevronLeft className="w-4 h-4" /> Back to verifications
         </button>
-        <p className="text-red-600 text-sm">{notFound ? 'This submission could not be found — it may have already been reviewed.' : error ?? 'Something went wrong.'}</p>
+        <p className="text-red-600 text-sm">{notFound ? 'This submission could not be found. It may have already been reviewed.' : error ?? 'Something went wrong.'}</p>
       </div>
     );
   }

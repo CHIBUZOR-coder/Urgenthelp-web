@@ -31,7 +31,7 @@ function StepHeader({ title }: { title: string }) {
 }
 
 const STEPS = [
-  { title: 'Up to 3 verified helpers send offers', desc: 'They can adjust the price a little — never more than 30%.' },
+  { title: 'Up to 3 verified helpers send offers', desc: 'They can adjust the price a little, never more than 30%.' },
   { title: 'You compare and choose', desc: 'See ratings, reviews and arrival time side by side.' },
   { title: 'Pay safely', desc: 'We hold your money until you confirm the job is done.' },
 ];

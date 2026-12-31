@@ -175,7 +175,7 @@ export function AdminBookingDetail() {
             <div className="text-ink-faint text-xs uppercase tracking-wide mb-1.5">Cancellation</div>
             <p className="text-ink-soft text-sm">
               {b.cancellation_reason ?? 'No reason given.'}
-              {b.cancelled_by && <span className="text-ink-faint"> — raised by {b.cancelled_by}</span>}
+              {b.cancelled_by && <span className="text-ink-faint"> · raised by {b.cancelled_by}</span>}
             </p>
           </div>
         )}

@@ -91,7 +91,7 @@ export function HelperJobRequest() {
           }
           if (b.status !== 'matched' && b.status !== 'requested') {
             setBooking(null);
-            setError('This job is no longer available — it may have been cancelled or taken by another helper.');
+            setError('This job is no longer available. It may have been cancelled or taken by another helper.');
             return;
           }
           setBooking(b);
@@ -107,7 +107,7 @@ export function HelperJobRequest() {
           setBooking(null);
           setError(
             err instanceof ApiError && (err.status === 403 || err.status === 404)
-              ? 'This job is no longer available — it may have been cancelled.'
+              ? 'This job is no longer available. It may have been cancelled.'
               : err instanceof ApiError
                 ? err.message
                 : 'Could not load this job. Please try again.'
@@ -141,7 +141,7 @@ export function HelperJobRequest() {
         const stillBusy = await hasActiveJob(accessToken);
         if (stillBusy) {
           setBusy(true);
-          setError('You have an active job in progress — finish it before accepting a new one.');
+          setError('You have an active job in progress. Finish it before accepting a new one.');
           actingOrDone.current = false;
           return;
         }
@@ -296,7 +296,7 @@ export function HelperJobRequest() {
 
         {busy && !error && (
           <div className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            You have an active job in progress — finish it before accepting a new one. You can still decline this request.
+            You have an active job in progress. Finish it before accepting a new one, or decline this request.
           </div>
         )}
 
@@ -326,7 +326,7 @@ export function HelperJobRequest() {
               You offered {formatNgn(Number(counterPrice))}
             </p>
             <p className="text-ink-soft text-sm max-w-xs">
-              Waiting for the customer to respond — we'll let you know as soon as they do.
+              Waiting for the customer to respond. We'll let you know as soon as they do.
             </p>
           </div>
         ) : countering ? (

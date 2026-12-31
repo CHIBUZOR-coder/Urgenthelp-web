@@ -88,7 +88,7 @@ export function HelperJobWon() {
     return (
       <FlowScreenShell>
         <div className="px-5 md:px-8 pt-10 flex-1 flex flex-col items-center text-center">
-          <p className="text-ink-soft text-base">This job is no longer available — it may have been cancelled.</p>
+          <p className="text-ink-soft text-base">This job is no longer available. It may have been cancelled.</p>
           <button onClick={() => navigate('/helper/home')} className="btn btn-primary w-full mt-6">
             Back to home
           </button>
@@ -120,7 +120,7 @@ export function HelperJobWon() {
           </h1>
           <p className="text-white/85 text-base mt-2 max-w-xs">
             {isEscrowPaid
-              ? 'Payment is secured in escrow — head over when you are ready.'
+              ? 'Payment is secured in escrow. Head over when you are ready.'
               : 'Waiting for the customer to secure payment in escrow before you leave.'}
           </p>
         </div>

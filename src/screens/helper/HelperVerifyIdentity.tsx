@@ -61,8 +61,8 @@ export function HelperVerifyIdentity() {
 
         {statusError && (
           <p className="text-amber-700 text-xs mt-3 bg-amber-50 rounded-lg px-2.5 py-1.5">
-            Couldn't check your verification status just now — if you already submitted your ID, it may still be fine;
-            try again shortly.
+            Couldn't check your verification status just now. If you already submitted your ID, it may still be fine,
+            so try again shortly.
           </p>
         )}
 

@@ -124,7 +124,7 @@ export function AdminUserDetail() {
           <div className="mt-5 pt-5 border-t border-line">
             <h2 className="font-semibold text-ink text-sm mb-2">Latest identity verification</h2>
             <p className="text-sm text-ink-soft capitalize">
-              {user.latest_verification.document_type.replace('_', ' ')} — {user.latest_verification.status}
+              {user.latest_verification.document_type.replace('_', ' ')} · {user.latest_verification.status}
             </p>
           </div>
         )}

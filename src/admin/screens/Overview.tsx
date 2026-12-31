@@ -160,7 +160,7 @@ export function AdminOverview() {
       )}
 
       <div className="bg-panel border border-dashed border-line rounded-card-lg p-4 mt-5 text-sm text-ink-soft">
-        Live helper map isn't shown here — the backend doesn't expose an admin-scoped live-location
+        Live helper map isn't shown here. The backend doesn't expose an admin-scoped live-location
         endpoint yet.
       </div>
 

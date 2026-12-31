@@ -112,7 +112,7 @@ export function PersonalInfoView({
         ) : (
           !canEdit && (
             <p className="text-ink-soft text-sm mt-4">
-              Editing personal info isn't available yet — check back soon.
+              Editing personal info isn't available yet. Check back soon.
             </p>
           )
         )}

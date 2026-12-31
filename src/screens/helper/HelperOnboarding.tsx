@@ -90,7 +90,7 @@ export function HelperOnboarding() {
               Get paid, every time
             </h1>
             <p className="text-ink-soft text-base mt-2.5">
-              Money lands in your wallet the moment a job is confirmed done — withdraw anytime.
+              Money lands in your wallet the moment a job is confirmed done, ready to withdraw anytime.
             </p>
           </div>
         </SwiperSlide>

@@ -90,7 +90,7 @@ export function HelperServices() {
       />
       <div className="px-5 md:px-8 pt-4 flex-1 flex flex-col">
         <h2 className="font-display font-semibold text-lg text-ink">What do you offer?</h2>
-        <p className="text-ink-soft text-sm mt-1">Pick as many as you like — you can change this anytime.</p>
+        <p className="text-ink-soft text-sm mt-1">Pick as many as you like. You can change this anytime.</p>
 
         {loading ? (
           <div className="flex items-center justify-center py-10">

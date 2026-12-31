@@ -151,7 +151,7 @@ export function ConversationThread() {
             </div>
           )}
           {!loading && messages.length === 0 && (
-            <p className="text-ink-soft text-sm text-center mt-10">No messages yet — say hello.</p>
+            <p className="text-ink-soft text-sm text-center mt-10">No messages yet. Say hello.</p>
           )}
           {messages.map((m) => {
             const mine = counterparty ? m.sender_id !== counterparty.id : false;

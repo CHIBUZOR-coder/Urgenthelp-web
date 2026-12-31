@@ -37,7 +37,7 @@ export function HelperJobDone() {
           <h1 className="font-display font-semibold text-[26px] leading-[30px] tracking-[-0.0286em] text-ink">
             Great work, {helperFirst}
           </h1>
-          <p className="text-ink-soft text-base mt-2 max-w-xs">Job marked as done — the customer's been notified.</p>
+          <p className="text-ink-soft text-base mt-2 max-w-xs">Job marked as done. The customer's been notified.</p>
         </div>
 
         <div className="grid grid-cols-4 gap-2 mt-6">

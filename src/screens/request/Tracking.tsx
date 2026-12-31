@@ -167,7 +167,7 @@ export function Tracking() {
       stopAndNavigate(`/request/waiting-for-helper/${bookingId}`);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'BOOKING_NO_SHOW_GRACE_ACTIVE') {
-        setNoShowNotice('Your helper may still be getting ready to head over — try again in a few minutes.');
+        setNoShowNotice('Your helper may still be getting ready to head over. Try again in a few minutes.');
       } else {
         setNoShowNotice(err instanceof ApiError ? err.message : 'Could not start a rematch. Please try again.');
       }
@@ -272,7 +272,7 @@ export function Tracking() {
                   : tracking.connectionState === 'reconnecting'
                     ? 'Reconnecting to live tracking…'
                     : tracking.connectionState === 'connected'
-                      ? "Connected — waiting for your helper's first GPS update…"
+                      ? "Connected · waiting for your helper's first GPS update…"
                       : 'Waiting for live helper GPS route…'}
             </p>
           </div>
@@ -285,7 +285,7 @@ export function Tracking() {
                 <div className="flex items-center gap-2.5 text-emerald-700 font-semibold text-sm">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
-                    Escrow funded{agreedPrice != null ? ` (${formatNgn(agreedPrice)})` : ''} — waiting for{' '}
+                    Escrow funded{agreedPrice != null ? ` (${formatNgn(agreedPrice)})` : ''} · waiting for{' '}
                     {helperFirst} to head over
                   </span>
                 </div>

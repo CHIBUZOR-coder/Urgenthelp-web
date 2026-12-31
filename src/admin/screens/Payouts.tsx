@@ -92,7 +92,7 @@ export function AdminPayouts() {
     <div className="p-6 max-w-5xl">
       <h1 className="font-display font-semibold text-xl text-ink">Payouts</h1>
       <p className="text-ink-soft text-sm mt-1">
-        Helper payout transfers that need ops attention — successful payouts never land here.
+        Helper payout transfers that need ops attention. Successful payouts never land here.
       </p>
 
       <div className="flex gap-2 mt-4">

@@ -126,7 +126,7 @@ export function HelperIdentityTier1() {
       <FlowScreenShell>
         <FlowHeader title="Verify identity" hideForward />
         <div className="px-5 md:px-8 pt-10 flex-1 flex flex-col items-center text-center">
-          <p className="text-ink-soft text-base">You're already verified — no further action needed.</p>
+          <p className="text-ink-soft text-base">You're already verified. No further action needed.</p>
           <button onClick={() => navigate('/helper/verify-identity')} className="btn btn-primary w-full mt-6">
             Back
           </button>
@@ -143,7 +143,7 @@ export function HelperIdentityTier1() {
       <div className="px-5 md:px-8 pt-4 flex-1 flex flex-col pb-8">
         <h2 className="font-display font-semibold text-lg text-ink">NIN + live selfie</h2>
         <p className="text-ink-soft text-sm mt-1">
-          This confirms your real identity and unlocks payouts — it's checked automatically, usually in seconds.
+          This confirms your real identity and unlocks payouts. It's checked automatically, usually in seconds.
         </p>
 
         {loadError && <p className="text-red-600 text-sm mt-4">{loadError}</p>}

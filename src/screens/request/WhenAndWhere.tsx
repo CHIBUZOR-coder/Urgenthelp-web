@@ -155,7 +155,7 @@ export function WhenAndWhere() {
 
     if (scheduledAt && new Date(scheduledAt).getTime() < Date.now() - 5 * 60 * 1000) {
       setError(null);
-      setScheduleError('That time has already passed — pick a later time or switch to As soon as possible.');
+      setScheduleError('That time has already passed. Pick a later time or switch to As soon as possible.');
       return;
     }
 
@@ -194,7 +194,7 @@ export function WhenAndWhere() {
     } catch (err) {
       if (err instanceof ApiError || err instanceof Error) {
         if (/scheduled_at|in the past/i.test(err.message)) {
-          setScheduleError('That time has already passed — pick a later time or switch to As soon as possible.');
+          setScheduleError('That time has already passed. Pick a later time or switch to As soon as possible.');
         } else {
           setError(err.message);
         }

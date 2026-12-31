@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 export function FlowScreenShell({
   children,
   title = 'Trusted help, right when you need it',
-  subtitle = 'Verified cleaners, plumbers and electricians — booked in minutes, paid safely.',
+  subtitle = 'Verified cleaners, plumbers and electricians, booked in minutes and paid safely.',
 }: {
   children: ReactNode;
   title?: string;

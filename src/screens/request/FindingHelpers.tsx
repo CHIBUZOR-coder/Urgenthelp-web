@@ -142,7 +142,7 @@ export function FindingHelpers() {
           <button onClick={cancel} className="btn btn-ghost w-full">
             Cancel request
           </button>
-          <span className="text-xs text-ink-soft">You can leave this screen — we'll notify you.</span>
+          <span className="text-xs text-ink-soft">You can leave this screen. We'll notify you.</span>
         </div>
       </div>
     </FlowScreenShell>
