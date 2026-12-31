@@ -1,6 +1,6 @@
 # UrgentHelp Web — Progress
 
-Last updated: 2026-12-14 (session 4, continued further)
+Last updated: 2026-12-31 (session 9)
 Backend Swagger: https://34.255.6.62.sslip.io/docs (OpenAPI: https://34.255.6.62.sslip.io/openapi.json)
 
 ## 1. What this project is
@@ -695,3 +695,240 @@ I saw 21,000." Two separate bugs, both fixed:
   shows the correct tailored issue options for whatever was actually rebooked. The whole section
   hides itself if the customer has no completed booking yet, same pattern as the active-booking
   card above it.
+
+## 15. Session 5 (2026-12-16 to 12-18) — map/UI polish, review submission, live-polling gaps closed
+
+- **3D map fixes**: MapLibre's background worker (where tile parsing happens) was never actually
+  bundled by Vite — nothing statically imported it, so the request 404'd and Vercel's SPA
+  catch-all served `index.html` instead, which the browser rejected for the wrong MIME type. Map
+  initialized (controls/attribution showed) but no tile ever rendered. Fixed by importing the
+  real worker via Vite's `?url` suffix. Also fixed: street labels rendering squashed/slanted under
+  pitch (forced `text-pitch-alignment`/`text-rotation-alignment: 'viewport'`), the helper map
+  zooming out to the whole globe once a live GPS fix arrived (dropped reliance on `fitBounds`
+  entirely for the two-pin camera — centers on the pins' real midpoint and picks a zoom from
+  their straight-line distance instead), zoom/compass controls overlapping the screen's own back
+  button (moved to bottom-right) and looking visually broken apart (Tailwind preflight strips the
+  button styling MapLibre's CSS relies on — restored it, scoped to MapLibre's own classes).
+- **"Book again" fixed for real**: was 100% hardcoded mock data (fake helper name/photo, fake
+  date) and never set the booking category before navigating — rebooking always showed whatever
+  category was last left in context. Now driven by the customer's real last completed booking.
+- **Chat photo fallback**: `ConversationThread.tsx` had no `onError` handling, so the backend's
+  known intermittent `/storage` 404s showed a broken-image icon instead of recovering (same bug
+  class as the earlier avatar fix). Also live-verified the whole chat feature end-to-end — it was
+  already fully built, nothing new to add.
+- **`RequireAuth` added** — every screen except signup/login/splash was reachable directly by
+  URL, browser back/forward, or a PWA relaunch with no account at all (`Home.tsx`'s data-fetch
+  effect just silently no-op'd instead of redirecting). Now a pathless layout route wraps every
+  customer/helper app route, redirecting to `/welcome-back` or `/choose-role` when unauthenticated.
+- **Helpers can edit their job categories after onboarding** — `HelperServices.tsx` was
+  onboarding-only (no nav link back, and its selection state was never hydrated from the saved
+  profile). Now mirrors `HelperAreaHours.tsx`'s existing edit-mode pattern.
+- **Notification bell dropdown overflowed off the desktop sidebar** — a fixed 288px panel inside
+  a 230px sidebar spilled off-screen. Rendered through a portal instead, positioned from the
+  bell's real on-screen coordinates.
+- **Fair Price showed hardcoded "Home cleaning" for every booking** regardless of actual category
+  — the whole "what this price covers" card was literal fake strings. Now built from the real
+  category config and booking request in context; dropped the fabricated "1,240 similar jobs in
+  Lagos" count too.
+- **Customer saw "no one's available" when their helper countered** — `WaitingForHelper.tsx` only
+  recognized a `'pending'` offer as live; a counter-offer moves the offer to `'countered'`, so the
+  screen read that as "nothing left" and bounced the customer to `/request/no-helpers`. Added the
+  same accept/decline counter card `Offers.tsx` already had.
+- **Message buttons on `HelperNavigate.tsx`/`HelperJobInProgress.tsx`** sent the helper to the
+  generic conversations list instead of straight into that booking's own thread — fixed to match
+  `Tracking.tsx`'s existing (correct) behavior.
+- **Helper never learned when a customer declined their counter-offer** if they'd already left the
+  screen — worse, the booking vanishes from `getHelperBookings` entirely once declined
+  (`helper_id` reverts to `null`, confirmed live), so there was no way to discover it after the
+  fact either. Now tracks the specific booking id in `localStorage` from the moment a counter is
+  sent, and `HelperPendingJobProvider`'s existing central poll checks it directly until resolved
+  — surfacing a dismissible "Offer declined" banner on Helper Home plus an OS notification.
+
+## 16. Session 6 (2026-12-20) — booking/tracking map swapped for the backend dev's JourneyMap
+
+Pulled `JourneyMap.tsx` (and its test) out of the unmerged `feat/paystack-checkout-and-booking-ux`
+branch without merging the rest of that branch's work. Replaces `BookingMap3D.tsx` (MapLibre +
+paid MapTiler 3D tiles, required `VITE_MAPTILER_API_KEY`) and the Leaflet fallback entirely with
+one MapLibre map on free OpenFreeMap tiles — no key needed either way now, plus a
+smoothly-animated/rotating helper marker and a visual "approximate route" badge the old map
+didn't have. Carried over the worker-url fix from session 5 since the branch's original file
+didn't have it. `BookingMap.tsx` is now a thin adapter keeping the same props its two callers
+(`Tracking.tsx`, `HelperNavigate.tsx`) already passed, so neither screen needed to change. Dropped
+the now-unused `leaflet`/`react-leaflet` dependencies.
+
+## 17. Session 7 (2026-12-22) — the big feature-port day
+
+The backend dev's `feat/paystack-checkout-and-booking-ux` branch landed a large batch of new
+backend capability this session (reviews, price estimation, Paystack, payouts, push/SSE
+notifications, dual-role accounts, disputes, two-step escrow completion). Rather than merge that
+branch wholesale — it has known regressions and in at least one case doesn't actually work
+against the live backend — each piece was **ported individually, cherry-picked, or built fresh
+against the live API**, keeping whichever version (main's or the branch's) was actually correct.
+This was the single largest session of the engagement; the highlights:
+
+- **Reviews went live**: `/reviews` endpoints were stubs until recently. `RateHelper.tsx` now
+  really `POST`s a rating + comment (confirmed end-to-end with a real curl test); dropped the
+  "Add a tip?" UI since no backend field or payment path exists for it. `HelperProfile.tsx` now
+  shows real review comments from the public `GET /helpers/{id}/reviews`.
+- **Price-estimate-first booking flow**: adopted the new `POST /bookings/estimate` endpoint so
+  `WhenAndWhere.tsx` previews the fair-price range *before* a booking exists, instead of creating
+  one immediately and recreating it if the price changed (the old hack). Kept two things main
+  already had that the branch had regressed: `BookingRequestContext`'s `sessionStorage`
+  persistence (dropping it would resurrect the Dec-14 "lost booking data on tab reload" bug) and
+  the no-fake-fallback-price guard on `FairPrice.tsx`.
+- **Embedded Paystack Popup checkout**: `src/lib/paystack.ts` opens the real Paystack modal via
+  the backend's `access_code` instead of redirecting to a hosted page, falling back to the old
+  "Continue to paystack" link when `access_code` is unavailable or the URL is still the dev
+  `/mock/` placeholder (confirmed live: `authorization_url` is still mock in this environment, so
+  the fallback path is what actually fires today).
+- **Real helper earnings + job-done payment summary**: `HelperHome.tsx`'s "this week's earnings"
+  now sums real payouts instead of a hardcoded mock (`src/mocks/helperEarnings.ts` removed).
+  `JobDone.tsx`'s fully-fabricated "4 photos" + fake cash/escrow screen replaced with the real
+  payment-summary version (amount paid, fee, payout status) feeding into the new review flow.
+- **Firebase push + real SSE notification inbox** (purely additive): push-token registration,
+  a real notifications inbox (`GET /notifications`, mark read/read-all), and a live SSE stream —
+  all live-verified against the real backend. Deliberately deviated from the branch in two places:
+  dropped a hardcoded fallback Firebase config that pointed at the backend dev's own personal
+  Firebase project (this app has no business defaulting to someone else's project), and moved the
+  FCM service worker's scope off `/` since `vite-plugin-pwa`'s own service worker already owns
+  the root scope and two SW registrations can't coexist there.
+- **Dual-role switcher**: `Account.tsx`'s "Become a helper" button now reads the real
+  `has_helper_profile` field instead of always re-running setup — a dual-role account sees
+  "Switch to helper mode" and jumps straight to `/helper/home`. Also: `LocationPicker.tsx` now
+  lets a customer type a manual address when GPS can't resolve a street name (sparse
+  reverse-geocoding coverage, e.g. parts of Kano), instead of only offering Retry.
+- **Admin Overview + Disputes screens**, built on live admin APIs: Overview is now the post-login
+  landing page (stat tiles + latest-bookings table, honest "not available yet" instead of a
+  fabricated live map); Disputes filters bookings by `status=disputed` with suspend-customer/
+  suspend-helper as the one real interim action, later upgraded same-session once the real
+  `/admin/disputes` + `/resolve` endpoints were discovered (see below).
+- **Admin console moved off `/admin/*`** to a random, non-guessable base path — a scanning
+  deterrent only, not the real access boundary (that's still login + the backend's
+  `role === 'admin'` check).
+- **Two-step escrow payment flow ported** — the real root cause of "payment must be completed
+  before this job can be marked done" stuck helpers were hitting: the live backend dropped
+  `/complete` entirely in favor of helper-marks-done (`in_progress` → `awaiting_confirmation`) +
+  customer-confirms (`→ completed`, which is what actually releases escrow), and now requires
+  escrow to be settled before a helper can even go en-route. Main was still on the old
+  single-step model — a deadlock, since a booking could never reach `in_progress` without payment
+  first. Touched `api.ts`, `HelperJobWon`, `HelperNavigate`, `HelperJobInProgress`, `HelperJobs`,
+  `JobInProgress`, `ReviewAndPay`, `BookingConfirmed`, and wired `ReportProblem.tsx` to the real
+  dispute endpoints (was a fake `setTimeout` mock). Also live-confirmed the actual blocker behind
+  all of this: `initiatePayment` returns a placeholder `checkout.paystack.com/mock/...` URL
+  because this environment has no real Paystack keys configured yet — every booking is blocked
+  from completing a real payment until that's fixed, regardless of branch.
+- **Admin detail pages** (bookings/disputes/verifications) added to close the gap against the
+  original dashboard mockup, which showed per-item detail views that only existed as flat lists.
+  Discovered the real `/admin/disputes` + `/resolve` endpoints while building this — the earlier
+  Disputes screen (same session) had assumed no resolution endpoint existed.
+- **No-show rematch**: `POST /bookings/{id}/no-show-rematch` was found via a full live API audit
+  and wasn't wired anywhere — without it, a customer whose helper accepted but never showed had no
+  recourse except a full cancel (losing the already-captured escrow to a slower path). Gated by a
+  short grace period after acceptance (`409 BOOKING_NO_SHOW_GRACE_ACTIVE`), surfaced as a friendly
+  retry notice.
+- Also this session: helper "open in Google Maps/Waze" deep links (ported, pure/no backend
+  dependency, unlike the branch's broken live-GPS tracking which still 404'd at the time); a
+  customer "fund escrow before dispatch" prompt (built fresh, not ported, for the same reason);
+  the Fair Price slider was restored to a real `<input type="range">` after the price-estimate
+  port had silently downgraded it to decorative, non-interactive divs; a stuck-`HelperJobWon`
+  screen fixed after a customer cancels; a FairPrice caption clarifying why the headline price
+  range and the slider's wider negotiation bounds are two legitimately different numbers; a
+  counter-offer-accept race that misread a helper's own win as "job no longer available"; real
+  `/helpers/me/stats` replacing `HelperProfilePage.tsx`'s hardcoded "4.9 / 212 / 98%"; and
+  `HelperEarnings.tsx`/`HelperHome.tsx`/`Bookings.tsx`/`WaitingForHelper.tsx` all brought in line
+  with the two-step escrow model (real earnings breakdown, an active-job banner on Helper Home,
+  `awaiting_confirmation` bookings no longer vanishing from the customer's list, tracking every
+  counter-offer on a booking instead of just the originally-selected helper's).
+
+## 18. Session 8 (2026-12-23 to 12-26) — UX convention pass, payment redesign, live GPS tracking ships
+
+- **69-screen UX convention survey**: install banner moved back to rendering only inside
+  `AppShell` (home/account/list screens, never mid-flow) instead of globally; stopped badging an
+  unaccepted booking green "Confirmed"; `Notifications.tsx` tabs switched to the app's established
+  segmented-pill pattern; empty states on `Messages.tsx`/`HelperMessages.tsx` matched to
+  `Wallet.tsx`'s icon+heading+card convention.
+- **₦ symbol was visually colliding with the digit after it** — the Naira glyph isn't in this
+  app's web font subsets, so the browser substitutes a different font for just that character,
+  whose metrics crash into the next digit (looked like a strikethrough through every price).
+  Confirmed via a zoomed screenshot + computed-style check. Fixed with `formatNgn()`
+  (`src/lib/currency.ts`, inserts a thin space after the symbol) applied across every real
+  ₦-amount call site app-wide.
+- **Payment flow redesigned to match standard checkout UX**: eagerly fetches the real price on
+  load instead of requiring a click just to reveal it; dropped a payment-method control that
+  looked like a choice when card/transfer was the only option; stopped confirmation copy from
+  saying "the backend" and exposing raw booking IDs to the customer.
+- **Live tracking marker restyled** — the shared marker on `Tracking.tsx`/`HelperNavigate.tsx` is
+  fed a one-shot GPS read of whoever is *viewing* the map (not a continuously-tracked third
+  party), so styling it as a confident directional "Helper live location" arrow was misleading.
+  Restyled as a plain "you are here" dot; a real directional arrow only renders when a real
+  heading value is actually provided.
+- **Real GPS seeded on en-route/start** — confirmed live that `POST .../en-route` and
+  `POST .../start` now optionally accept a `BookingLocationUpdateRequest` body. `HelperNavigate`
+  waits up to 2.5s for a GPS fix before firing en-route so this snapshot is populated for real.
+- **Live GPS tracking shipped for real (2026-12-26)** — confirmed live that
+  `/api/v1/ws/tracking/{id}` now does a real authorization check (403 for mismatched/not-yet-
+  `en_route`) instead of 404ing outright, and live phone testing showed real, shrinking-distance
+  GPS updates. **This supersedes every earlier note in this file calling live GPS tracking
+  backend-blocked** — that was accurate when written, the backend has since shipped it. Ported
+  the already-built, already-tested WebSocket client from `feat/paystack-checkout-and-booking-ux`
+  (`useBookingTracking` hook, ticket issuance, ETA/distance formatters) into both `Tracking.tsx`
+  (customer, listen-only) and `HelperNavigate.tsx` (helper, listen + GPS push), replacing the
+  one-shot "where you are now" pin and the now-dead `BookingMap` component (removed outright
+  2026-12-31, along with its now-orphaned `getRoute()`).
+- Also: OSRM road-routing confirmed live (no longer the straight-line Haversine fallback it was
+  on 2026-12-13); the counter-offer price input's native number spinner hidden (clashed with the
+  brand-blue pill it sits in).
+
+## 19. Session 9 (2026-12-31, today)
+
+- **Admin payouts screen**: `GET`/`POST /api/v1/admin/payouts{,/retry,/sync}` existed on the
+  backend with no frontend screen, nav link, or type at all — admins had no visibility into stuck
+  helper payouts and no recovery path short of the database or Paystack's own dashboard directly.
+  Added a Payouts tab (defaults to the Failed queue, matching the backend's own default) with
+  per-row Retry/Sync actions.
+- **Tier 1 (NIN + live selfie) helper verification flow shipped**: confirmed live this is a
+  separate, automated pipeline from the older admin-reviewed `submitIdentityVerification` flow —
+  and it's the one that actually gates `helpers/me/bank-account` (`KYC_IDENTITY_REQUIRED`). A
+  fresh Tier 1 submission was approved instantly with no admin involved and immediately unblocked
+  bank-account linking, while the old doc-upload flow left that gate blocked even once
+  "submitted." New `HelperIdentityTier1.tsx` (NIN, live selfie, consent) at
+  `/helper/identity-tier1`. **Real, reproducible backend bug found across 4 separate live test
+  accounts**: every real Tier 1 submission `502`s with `STORAGE_OPERATION_FAILED` even though the
+  verification is actually approved underneath, and `/verification/status` then `502`s the same
+  way for that user afterward too. Worked around (retry once, treat a resulting `409
+  VERIFICATION_ALREADY_REVIEWED` as success) rather than left broken. **Flagged to the backend dev
+  as having gotten worse since**: re-tested with a brand-new helper account today and the
+  submission left *no record at all* this time (`GET /verification/status` →
+  `is_id_verified: false, latest_verification: null`) — meaning it can now fail outright with
+  nothing to recover, not just mis-report a real approval. This currently blocks the entire
+  helper-job-accept pipeline for any helper without a pre-existing bank account (accept requires
+  a payout account → payout account requires Tier 1 → Tier 1 submission fails outright).
+- **Three more unused backend endpoints consumed** (found via a fresh full OpenAPI-vs-`api.ts`
+  audit): `cancel-preview` (`CancelBooking.tsx` now shows the server-authoritative fee/refund
+  breakdown and cancellability message instead of a client-side guess), `reject-face-mismatch`
+  (new card on `Tracking.tsx` while a helper is `en_route`, comparing them against their Tier 1
+  KYC-verified selfie, 100% refund if rejected), and `warranty-callback`/`.../resolve` (new
+  `WarrantyCallback.tsx` screen, linked from `Bookings.tsx` for any `warranty_included` completed
+  job). A fourth candidate (`auth/email/send`/`verify`) turned out not to be a real gap —
+  `VerifyEmail.tsx` already covers the same outcome via the authenticated `users/me/email` pair.
+- **iOS PWA status-bar overlap fixed**: reported via a screenshot — the back/forward chevrons in
+  `FlowHeader` (and every screen's top row generally) were rendering under the system status bar's
+  time/battery icons when installed as a standalone PWA on iOS, because `index.html`'s
+  `viewport-fit=cover` + `black-translucent` status bar style draws the web view full-bleed with
+  no safe-area padding, and the arrows sat inside the strip iOS reserves for status-bar gestures.
+  Fixed globally with one rule — `#root { padding-top: env(safe-area-inset-top) }` — rather than
+  patching every header individually; it's `0` in a normal browser tab and on non-notched devices,
+  so nothing else changes. Can't be visually re-verified in this toolchain (`env()` only returns
+  non-zero on a real notched iPhone in standalone mode; headless Chrome always reports `0`) — flag
+  for a real-device check.
+- **Install prompt added pre-auth**: `InstallAppBanner` previously only rendered inside `AppShell`
+  (post-login screens), so a first-time mobile visitor never saw an install nudge until after
+  finishing signup. Added to `ChooseRole.tsx`, the first screen a fresh visitor actually lingers on
+  (`Splash.tsx` auto-redirects in 1.8s, too fast to matter).
+- **Note on "auto PWA update on every feature," since it came up again**: this was already solved
+  2026-12-14 (section 7/9 above) — `src/main.tsx` forces a reload the moment a new service worker
+  takes control, plus polls for an update every 60s while the tab is visible, and it's still in
+  place and unchanged. Nothing new was needed here.
+- Also this session: removed `getRoute()` (dead since `BookingMap.tsx` was deleted in session 8),
+  an API-base-URL-fallback/9.95km-rounding-threshold doc clarification, and an em-dash cleanup
+  pass across all user-facing copy.
