@@ -12,6 +12,7 @@ import { AdminBookings } from './screens/Bookings';
 import { AdminBookingDetail } from './screens/BookingDetail';
 import { AdminDisputes } from './screens/Disputes';
 import { AdminDisputeDetail } from './screens/DisputeDetail';
+import { AdminPayouts } from './screens/Payouts';
 
 // Mounted at /admin/* via React.lazy() in the main router (see src/router.tsx)
 // so none of this — including AdminAuthProvider — loads into the regular
@@ -32,6 +33,7 @@ export default function AdminRouter() {
           <Route path="bookings/:bookingId" element={<AdminBookingDetail />} />
           <Route path="disputes" element={<AdminDisputes />} />
           <Route path="disputes/:disputeId" element={<AdminDisputeDetail />} />
+          <Route path="payouts" element={<AdminPayouts />} />
           <Route index element={<Navigate to="overview" replace />} />
         </Route>
       </Routes>

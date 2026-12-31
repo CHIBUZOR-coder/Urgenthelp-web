@@ -1,5 +1,5 @@
 import { NavLink, Navigate, Outlet } from 'react-router-dom';
-import { LayoutDashboard, Users, ShieldCheck, Tags, CalendarClock, AlertTriangle, LogOut } from 'lucide-react';
+import { LayoutDashboard, Users, ShieldCheck, Tags, CalendarClock, AlertTriangle, Wallet, LogOut } from 'lucide-react';
 import { useAdminAuth } from './AdminAuthContext';
 import { ADMIN_BASE } from './adminPath';
 
@@ -10,6 +10,7 @@ const NAV = [
   { to: `${ADMIN_BASE}/categories`, label: 'Categories', icon: Tags },
   { to: `${ADMIN_BASE}/bookings`, label: 'Bookings', icon: CalendarClock },
   { to: `${ADMIN_BASE}/disputes`, label: 'Disputes', icon: AlertTriangle },
+  { to: `${ADMIN_BASE}/payouts`, label: 'Payouts', icon: Wallet },
 ];
 
 export function AdminLayout() {

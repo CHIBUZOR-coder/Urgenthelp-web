@@ -1891,3 +1891,58 @@ export function adminResolveDispute(
     accessToken
   ).then(normalizeAdminDispute);
 }
+
+export type AdminPayoutStatus = 'pending' | 'processing' | 'success' | 'failed';
+
+export interface AdminPayoutItem {
+  id: string;
+  payment_id: string;
+  booking_id: string;
+  helper_id: string;
+  payout_type: 'job_settlement' | 'cancellation_compensation';
+  amount_kobo: number;
+  amount_ngn: number;
+  transfer_reference: string;
+  transfer_code: string | null;
+  status: AdminPayoutStatus;
+  scheduled_release_at: string | null;
+  requires_review: boolean;
+  failure_reason: string | null;
+  settled_at: string | null;
+  created_at: string;
+  updated_at: string;
+  helper_name: string | null;
+  helper_phone: string | null;
+  booking_status: BookingStatus | null;
+}
+
+export interface PaginatedAdminPayoutsResponse {
+  items: AdminPayoutItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  counts_by_status?: Record<string, number>;
+}
+
+// Defaults to status=failed server-side when omitted, same as the ops queue
+// this is meant for — see its OpenAPI summary ("ops monitoring").
+export function adminListPayouts(
+  params: { status?: AdminPayoutStatus | null; includeAll?: boolean; page?: number; page_size?: number },
+  accessToken: string
+) {
+  const q = new URLSearchParams();
+  if (params.status) q.set('status', params.status);
+  if (params.includeAll) q.set('include_all', 'true');
+  if (params.page) q.set('page', String(params.page));
+  if (params.page_size) q.set('page_size', String(params.page_size));
+  const qs = q.toString();
+  return request<PaginatedAdminPayoutsResponse>(`/api/v1/admin/payouts${qs ? `?${qs}` : ''}`, {}, accessToken);
+}
+
+export function adminRetryPayout(payoutId: string, accessToken: string) {
+  return request<AdminPayoutItem>(`/api/v1/admin/payouts/${payoutId}/retry`, { method: 'POST' }, accessToken);
+}
+
+export function adminSyncPayout(payoutId: string, accessToken: string) {
+  return request<AdminPayoutItem>(`/api/v1/admin/payouts/${payoutId}/sync`, { method: 'POST' }, accessToken);
+}
