@@ -418,6 +418,86 @@ export function submitIdentityVerification(
   ).then((v) => ({ ...v, document_url: toAbsoluteUrl(v.document_url) }));
 }
 
+// --- Helper verification tiers ---
+//
+// A separate, newer pipeline from submitIdentityVerification above: Tier 1
+// (NIN + live selfie) is reviewed automatically by an external KYC provider,
+// not an admin, and is what actually gates helpers/me/bank-account's
+// KYC_IDENTITY_REQUIRED — confirmed live 2026-12-31 (a fresh helper's Tier 1
+// submission was approved instantly and immediately unblocked bank-account
+// linking, while submitIdentityVerification's admin-reviewed doc sat at
+// "pending" with the bank-account call still blocked). Tiers 2/3 (home
+// check-in / utility bill / CAC) aren't wired yet — out of scope for now.
+
+export interface LatestVerificationSummary {
+  id: string;
+  target_tier: number;
+  status: 'pending' | 'approved' | 'rejected';
+  verified_legal_name: string | null;
+  verified_state: string | null;
+  liveness_score: number | null;
+  rejection_reason: string | null;
+  consent_accepted_at: string | null;
+  consent_version: string | null;
+  created_at: string;
+}
+
+export interface VerificationStatusResponse {
+  verification_tier: number;
+  effective_tier: number;
+  is_id_verified: boolean;
+  bank_account_linked: boolean;
+  consent_version: string;
+  consent_copy: string;
+  latest_verification: LatestVerificationSummary | null;
+}
+
+export function getVerificationStatus(accessToken: string) {
+  return request<VerificationStatusResponse>('/api/v1/verification/status', {}, accessToken);
+}
+
+export interface Tier1VerificationResult {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  target_tier: number;
+  verification_tier: number;
+  verified_legal_name: string | null;
+  liveness_score: number | null;
+  created_at: string;
+}
+
+// selfieImageDataUrl is whatever a <input type=file capture> / FileReader
+// produces, data: prefix and all — stripped here rather than left to callers,
+// since the schema describes a plain base64 string, not a data URL.
+//
+// This does NOT dodge a real backend bug, confirmed live 2026-12-31 against
+// 3 separate fresh accounts (prefix stripped or not, made no difference):
+// every real Tier 1 submission 502s with STORAGE_OPERATION_FAILED/"Invalid
+// storage object key" — but the verification is actually approved anyway
+// (a same-NIN resubmit comes back 409 VERIFICATION_ALREADY_REVIEWED). Worse,
+// GET /verification/status then also 502s the same way for that user from
+// then on. The screen using this (HelperIdentityTier1.tsx) retries once on
+// this specific error and treats a resulting ALREADY_REVIEWED as success,
+// since that's the only way to tell success from failure right now. Flag
+// this to the backend dev — it's not something the frontend can fully fix.
+export function submitTier1Verification(
+  nin: string,
+  selfieImageDataUrl: string,
+  accessToken: string
+) {
+  const rawBase64 = selfieImageDataUrl.includes(',')
+    ? selfieImageDataUrl.slice(selfieImageDataUrl.indexOf(',') + 1)
+    : selfieImageDataUrl;
+  return request<Tier1VerificationResult>(
+    '/api/v1/verification/tier1',
+    {
+      method: 'POST',
+      body: JSON.stringify({ nin, selfie_image: rawBase64, consent_accepted: true }),
+    },
+    accessToken
+  );
+}
+
 // API phones are stored in E.164-ish form (234XXXXXXXXXX); the UI works with
 // local digits without a leading zero, matching toApiPhone's input.
 export function fromApiPhone(apiPhone: string) {

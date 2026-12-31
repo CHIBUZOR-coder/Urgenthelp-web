@@ -53,6 +53,7 @@ import { HelperVerifyCode } from './screens/helper/HelperVerifyCode';
 import { HelperServices } from './screens/helper/HelperServices';
 import { HelperAreaHours } from './screens/helper/HelperAreaHours';
 import { HelperVerifyIdentity } from './screens/helper/HelperVerifyIdentity';
+import { HelperIdentityTier1 } from './screens/helper/HelperIdentityTier1';
 import { HelperSelfie } from './screens/helper/HelperSelfie';
 import { HelperPayout } from './screens/helper/HelperPayout';
 import { HelperUnderReview } from './screens/helper/HelperUnderReview';
@@ -153,6 +154,7 @@ export const router = createBrowserRouter([
           { path: 'services', element: <HelperServices /> },
           { path: 'area-hours', element: <HelperAreaHours /> },
           { path: 'verify-identity', element: <HelperVerifyIdentity /> },
+          { path: 'identity-tier1', element: <HelperIdentityTier1 /> },
           { path: 'selfie', element: <HelperSelfie /> },
           { path: 'payout', element: <HelperPayout /> },
           { path: 'under-review', element: <HelperUnderReview /> },
