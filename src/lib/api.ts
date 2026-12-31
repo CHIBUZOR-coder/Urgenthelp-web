@@ -1,3 +1,5 @@
+// Falls back to the shared live backend when VITE_API_BASE_URL isn't set
+// (e.g. a local `npm run dev` with no .env.local).
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'https://34.255.6.62.sslip.io';
 const REQUEST_TIMEOUT_MS = 15000;
 

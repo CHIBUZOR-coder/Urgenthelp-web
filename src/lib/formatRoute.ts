@@ -28,5 +28,7 @@ export function formatDistance(distanceMeters: number): string {
     return `${roundedMeters} m`;
   }
   const km = distanceMeters / 1000;
+  // 9.95 rather than 10 — toFixed(1) would otherwise round 9.95-9.99km up to
+  // "10.0 km" while this branch is still picking the one-decimal format.
   return km >= 9.95 ? `${Math.round(km)} km` : `${km.toFixed(1)} km`;
 }
