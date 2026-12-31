@@ -823,6 +823,11 @@ export interface BookingResponse {
   id: string;
   customer_id: string;
   helper_id: string | null;
+  // The Tier 1 KYC-verified selfie, if the helper has one — a trusted
+  // reference photo for the customer to compare against whoever shows up
+  // (see rejectFaceMismatch below), distinct from the helper's regular
+  // (self-uploaded, unverified) profile photo.
+  helper_verified_avatar_url: string | null;
   category_id: string;
   category_name: string | null;
   category_slug: string | null;
@@ -834,6 +839,12 @@ export interface BookingResponse {
   latitude: number;
   longitude: number;
   notes: string | null;
+  warranty_included: boolean;
+  warranty_expires_at: string | null;
+  warranty_callback_status: 'open' | 'resolved' | 'defaulted' | null;
+  warranty_callback_reason: string | null;
+  warranty_callback_due_at: string | null;
+  warranty_callback_resolved_at: string | null;
   // Per backend dev's spec — not deployed to the live server yet (confirmed
   // against its OpenAPI schema on 2026-11-26: BookingResponse doesn't return
   // this field today). Optional + response-side-only so reading it is a
@@ -964,6 +975,19 @@ export function requestNoShowRematch(bookingId: string, accessToken: string) {
   return request<BookingResponse>(`/api/v1/bookings/${bookingId}/no-show-rematch`, { method: 'POST' }, accessToken);
 }
 
+// Only valid while status === 'en_route' (backend transitions en_route ->
+// cancelled). For when whoever shows up at the door doesn't match the
+// helper's Tier 1 KYC-verified avatar — unlike a normal cancellation, this
+// is a 100% refund with zero cancellation fee, since it's a safety rejection
+// rather than a change of mind.
+export function rejectFaceMismatch(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/reject-face-mismatch`,
+    { method: 'POST' },
+    accessToken
+  );
+}
+
 export function startBooking(
   bookingId: string,
   accessToken: string,
@@ -1014,6 +1038,28 @@ export function uploadBookingDisputeEvidence(bookingId: string, file: File, acce
 
 export function getBookingDispute(bookingId: string, accessToken: string) {
   return request<BookingDisputeResponse>(`/api/v1/bookings/${bookingId}/dispute`, {}, accessToken);
+}
+
+// Tier 3 2-day service warranty: a customer can request a callback on a
+// completed job within warranty_expires_at. Sets warranty_callback_status
+// to 'open' on the booking and (per the backend) holds the helper's next
+// payout until it's resolved one way or the other.
+export function openWarrantyCallback(bookingId: string, reason: string, accessToken: string) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/warranty-callback`,
+    { method: 'POST', body: JSON.stringify({ reason }) },
+    accessToken
+  );
+}
+
+// Marks an open/defaulted callback resolved and unlocks the helper's held
+// payout if clear. Callable by the customer (issue fixed) or admin.
+export function resolveWarrantyCallback(bookingId: string, accessToken: string) {
+  return request<BookingResponse>(
+    `/api/v1/bookings/${bookingId}/warranty-callback/resolve`,
+    { method: 'POST' },
+    accessToken
+  );
 }
 
 // --- Bookings (customer side) ---
@@ -1140,6 +1186,50 @@ export function cancelBooking(bookingId: string, reason: string | null, accessTo
   return request<BookingResponse>(
     `/api/v1/bookings/${bookingId}/cancel`,
     { method: 'POST', body: JSON.stringify(reason ? { reason } : {}) },
+    accessToken
+  );
+}
+
+export type CancellationPolicyReason =
+  | 'not_en_route'
+  | 'helper_cancelled'
+  | 'within_grace_window'
+  | 'eta_breached'
+  | 'en_route_cancellation_fee'
+  | 'unpaid';
+
+export interface CancellationPreviewResponse {
+  booking_id: string;
+  status: BookingStatus;
+  cancellable: boolean;
+  fee_applies: boolean;
+  policy_reason: CancellationPolicyReason;
+  agreed_amount_kobo: number;
+  agreed_amount_ngn: number;
+  refund_kobo: number;
+  refund_ngn: number;
+  cancellation_fee_kobo: number;
+  cancellation_fee_ngn: number;
+  helper_compensation_kobo: number;
+  helper_compensation_ngn: number;
+  platform_fee_kobo: number;
+  platform_fee_ngn: number;
+  helper_rate: number;
+  platform_rate: number;
+  grace_ends_at: string | null;
+  free_cancel_at: string | null;
+  message: string;
+}
+
+// Server-authoritative fee/refund breakdown shown before a customer confirms
+// a cancellation — supersedes CancelBooking.tsx's old client-side guess at
+// which statuses are cancellable (CANCELLABLE_STATUSES), since `cancellable`
+// and `message` here already encode the real policy (grace window, ETA
+// breach, en-route fee, etc.).
+export function getCancelPreview(bookingId: string, accessToken: string) {
+  return request<CancellationPreviewResponse>(
+    `/api/v1/bookings/${bookingId}/cancel-preview`,
+    {},
     accessToken
   );
 }

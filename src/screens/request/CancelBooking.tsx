@@ -5,7 +5,14 @@ import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { useAuth } from '@/context/AuthContext';
 import { useBookingRequest } from '@/context/BookingRequestContext';
-import { cancelBooking, getBooking, ApiError, type BookingStatus } from '@/lib/api';
+import {
+  cancelBooking,
+  getCancelPreview,
+  ApiError,
+  type BookingStatus,
+  type CancellationPreviewResponse,
+} from '@/lib/api';
+import { formatNgn } from '@/lib/currency';
 
 const REASONS = [
   'Change of plans',
@@ -15,13 +22,6 @@ const REASONS = [
   'Booked by mistake',
   'Other',
 ];
-
-// Confirmed live against the backend: cancel 422s once a helper is en_route
-// or later — "Cannot transition booking from 'en_route'/'in_progress' to
-// 'cancelled'." Checking this up front (not just reacting to the error after
-// the user fills out the whole form) matches how Bookings.tsx now only shows
-// the Cancel button for these same statuses in the first place.
-const CANCELLABLE_STATUSES: BookingStatus[] = ['requested', 'matched', 'accepted'];
 
 export function CancelBooking() {
   const navigate = useNavigate();
@@ -35,6 +35,8 @@ export function CancelBooking() {
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
   const [blockedStatus, setBlockedStatus] = useState<BookingStatus | null>(null);
+  const [blockedMessage, setBlockedMessage] = useState<string | null>(null);
+  const [preview, setPreview] = useState<CancellationPreviewResponse | null>(null);
 
   useEffect(() => {
     if (!accessToken || !bookingId) {
@@ -42,15 +44,20 @@ export function CancelBooking() {
       return;
     }
     let cancelled = false;
-    getBooking(bookingId, accessToken)
-      .then((booking) => {
-        if (!cancelled && !CANCELLABLE_STATUSES.includes(booking.status)) {
-          setBlockedStatus(booking.status);
+    getCancelPreview(bookingId, accessToken)
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.cancellable) {
+          setBlockedStatus(res.status);
+          setBlockedMessage(res.message);
+        } else {
+          setPreview(res);
         }
       })
       .catch(() => {
-        // Can't confirm eligibility — let the real cancel attempt below surface
-        // whatever the backend says, rather than blocking the user here.
+        // Can't confirm eligibility/fees up front — let the real cancel
+        // attempt below surface whatever the backend says, rather than
+        // blocking the user here.
       })
       .finally(() => {
         if (!cancelled) setChecking(false);
@@ -88,15 +95,12 @@ export function CancelBooking() {
   }
 
   if (blockedStatus) {
-    const isUnderway = blockedStatus === 'en_route' || blockedStatus === 'in_progress';
     return (
       <FlowScreenShell>
         <FlowHeader title="Cancel booking" />
         <div className="px-5 md:px-8 pt-10 flex-1 flex flex-col items-center text-center">
           <p className="text-ink-soft text-base">
-            {isUnderway
-              ? 'Your helper is already on the way or has started, so this booking can no longer be cancelled.'
-              : `This booking is already ${blockedStatus}.`}
+            {blockedMessage ?? `This booking is already ${blockedStatus}.`}
           </p>
           <button onClick={() => navigate('/bookings')} className="btn btn-primary w-full mt-6">
             Back to bookings
@@ -114,8 +118,29 @@ export function CancelBooking() {
           Why are you cancelling?
         </h1>
         <p className="text-ink-soft text-base mt-2">
-          A refund (minus any amount already in progress) is sent back to your original payment method.
+          {preview
+            ? preview.message
+            : 'A refund (minus any amount already in progress) is sent back to your original payment method.'}
         </p>
+
+        {preview && preview.agreed_amount_ngn > 0 && (
+          <div className="bg-panel-2 border border-line rounded-card-lg p-4 mt-4">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-ink-soft">You paid</span>
+              <span className="text-ink font-medium">{formatNgn(preview.agreed_amount_ngn)}</span>
+            </div>
+            {preview.fee_applies && (
+              <div className="flex items-center justify-between text-sm mt-1.5">
+                <span className="text-ink-soft">Cancellation fee</span>
+                <span className="text-ink font-medium">-{formatNgn(preview.cancellation_fee_ngn)}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between text-sm mt-1.5 pt-1.5 border-t border-line">
+              <span className="text-ink font-semibold">You'll get back</span>
+              <span className="text-emerald-700 font-semibold">{formatNgn(preview.refund_ngn)}</span>
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-col gap-2.5 mt-5">
           {REASONS.map((r) => (
@@ -156,6 +181,8 @@ export function CancelBooking() {
               <>
                 <Spinner className="w-4 h-4" /> Cancelling…
               </>
+            ) : preview && preview.agreed_amount_ngn > 0 ? (
+              `Cancel & refund ${formatNgn(preview.refund_ngn)}`
             ) : (
               'Cancel booking'
             )}

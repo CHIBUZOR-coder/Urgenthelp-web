@@ -41,6 +41,7 @@ import { WaitingForHelper } from './screens/request/WaitingForHelper';
 import { NoHelpersAvailable } from './screens/request/NoHelpersAvailable';
 import { PaymentFailed } from './screens/request/PaymentFailed';
 import { CancelBooking } from './screens/request/CancelBooking';
+import { WarrantyCallback } from './screens/request/WarrantyCallback';
 import { RescheduleBooking } from './screens/request/RescheduleBooking';
 import { ReportProblem } from './screens/request/ReportProblem';
 import { Safety } from './screens/request/Safety';
@@ -129,6 +130,7 @@ export const router = createBrowserRouter([
           { path: 'no-helpers', element: <NoHelpersAvailable /> },
           { path: 'payment-failed', element: <PaymentFailed /> },
           { path: 'cancel/:bookingId?', element: <CancelBooking /> },
+          { path: 'warranty-callback/:bookingId', element: <WarrantyCallback /> },
           { path: 'reschedule/:bookingId?', element: <RescheduleBooking /> },
           { path: 'report', element: <ReportProblem /> },
           { path: 'report/:bookingId', element: <ReportProblem /> },

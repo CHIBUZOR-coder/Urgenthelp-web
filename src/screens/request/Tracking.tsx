@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronLeft, Phone, MessageCircle, ShieldCheck, Siren, RefreshCw, Lock, CheckCircle2, Navigation } from 'lucide-react';
+import { ChevronLeft, Phone, MessageCircle, ShieldCheck, Siren, RefreshCw, Lock, CheckCircle2, Navigation, ShieldAlert } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { Spinner } from '@/components/Spinner';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useBookingRequest } from '@/context/BookingRequestContext';
 import { useAuth } from '@/context/AuthContext';
-import { getBooking, getBookingPaymentSummary, requestNoShowRematch, ApiError, type PaymentStatus } from '@/lib/api';
+import {
+  getBooking,
+  getBookingPaymentSummary,
+  requestNoShowRematch,
+  rejectFaceMismatch,
+  ApiError,
+  type PaymentStatus,
+} from '@/lib/api';
 import { notify } from '@/lib/notify';
 import { JourneyMap } from '@/components/map/JourneyMap';
 import { useBookingTracking } from '@/hooks/useBookingTracking';
@@ -36,6 +43,10 @@ export function Tracking() {
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | null>(null);
   const [noShowBusy, setNoShowBusy] = useState(false);
   const [noShowNotice, setNoShowNotice] = useState<string | null>(null);
+  const [helperVerifiedAvatarUrl, setHelperVerifiedAvatarUrl] = useState<string | null>(null);
+  const [showMismatchConfirm, setShowMismatchConfirm] = useState(false);
+  const [mismatchBusy, setMismatchBusy] = useState(false);
+  const [mismatchError, setMismatchError] = useState<string | null>(null);
   const failures = useRef(0);
   const inFlight = useRef(false);
   const stopped = useRef(false);
@@ -73,6 +84,7 @@ export function Tracking() {
       setLoaded(true);
       setDestination({ latitude: booking.latitude, longitude: booking.longitude });
       setAgreedPrice(booking.agreed_price);
+      setHelperVerifiedAvatarUrl(booking.helper_verified_avatar_url);
       const acceptedOffer =
         Array.isArray(booking.offers) &&
         booking.offers.some(
@@ -176,6 +188,19 @@ export function Tracking() {
     }
   }
 
+  async function handleFaceMismatch() {
+    if (!accessToken || !bookingId) return;
+    setMismatchBusy(true);
+    setMismatchError(null);
+    try {
+      await rejectFaceMismatch(bookingId, accessToken);
+      stopAndNavigate('/bookings');
+    } catch (err) {
+      setMismatchError(err instanceof ApiError ? err.message : 'Could not report this. Please try again.');
+      setMismatchBusy(false);
+    }
+  }
+
   if (cancelled) {
     return (
       <FlowScreenShell>
@@ -251,6 +276,64 @@ export function Tracking() {
                 {formatEta(tracking.route.duration_seconds)} · {formatDistance(tracking.route.distance_meters)}
               </div>
             </div>
+          </div>
+        )}
+
+        {serverStatus === 'en_route' && (
+          <div className="bg-panel-2 border border-line rounded-card-lg p-4 mt-5">
+            <div className="flex items-center gap-3">
+              {helperVerifiedAvatarUrl ? (
+                <img
+                  src={helperVerifiedAvatarUrl}
+                  alt="Your verified helper"
+                  className="w-12 h-12 rounded-full object-cover shrink-0 border-2 border-brand"
+                />
+              ) : (
+                <ShieldCheck className="w-6 h-6 text-ink-faint shrink-0" />
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="text-ink font-semibold text-sm">Check it's really {helperFirst}</p>
+                <p className="text-ink-soft text-xs mt-0.5">
+                  {helperVerifiedAvatarUrl
+                    ? "Compare this ID-verified photo to whoever arrives at your door."
+                    : "This helper hasn't completed ID verification, so there's no photo to compare against."}
+                </p>
+              </div>
+            </div>
+
+            {mismatchError && <p aria-live="polite" className="text-red-600 text-xs mt-3">{mismatchError}</p>}
+
+            {showMismatchConfirm ? (
+              <div className="mt-3">
+                <p className="text-ink text-xs font-medium">
+                  This cancels the job and refunds you in full. Only do this if the person at your door doesn't
+                  match.
+                </p>
+                <div className="flex gap-2 mt-2.5">
+                  <button
+                    onClick={handleFaceMismatch}
+                    disabled={mismatchBusy}
+                    className="btn btn-danger flex-1 text-sm disabled:opacity-60"
+                  >
+                    {mismatchBusy ? <Spinner className="w-4 h-4" /> : "Doesn't match, reject"}
+                  </button>
+                  <button
+                    onClick={() => setShowMismatchConfirm(false)}
+                    disabled={mismatchBusy}
+                    className="btn btn-ghost flex-1 text-sm"
+                  >
+                    Never mind
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                onClick={() => setShowMismatchConfirm(true)}
+                className="mt-3 flex items-center gap-1.5 text-danger font-semibold text-xs"
+              >
+                <ShieldAlert className="w-3.5 h-3.5" /> This doesn't look right
+              </button>
+            )}
           </div>
         )}
 

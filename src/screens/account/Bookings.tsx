@@ -263,6 +263,24 @@ export function Bookings() {
                     </button>
                   )}
                 </div>
+                {b.status === 'completed' &&
+                  b.warranty_included &&
+                  (b.warranty_callback_status != null ||
+                    (b.warranty_expires_at != null && new Date(b.warranty_expires_at) > new Date())) && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/request/warranty-callback/${b.id}`)}
+                      className="mt-2 text-amber-700 text-sm font-bold"
+                    >
+                      {b.warranty_callback_status == null
+                        ? 'Something wrong? Request a callback'
+                        : b.warranty_callback_status === 'open'
+                          ? 'Callback requested: view status'
+                          : b.warranty_callback_status === 'resolved'
+                            ? 'Callback resolved'
+                            : 'Callback not resolved in time'}
+                    </button>
+                  )}
               </div>
             );
           })}
