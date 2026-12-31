@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { Sparkles, Briefcase, ArrowRight } from 'lucide-react';
 import { FlowScreenShell } from '@/components/shell/FlowScreenShell';
 import { useAuthSetup } from '@/context/AuthSetupContext';
+import { InstallAppBanner } from '@/components/InstallAppBanner';
 
 const ROLES = [
   {
@@ -58,6 +59,7 @@ export function ChooseRole() {
           ))}
         </div>
       </div>
+      <InstallAppBanner />
     </FlowScreenShell>
   );
 }

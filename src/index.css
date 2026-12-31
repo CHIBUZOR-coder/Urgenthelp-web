@@ -10,7 +10,14 @@ html, body {
   color: #16181D;
 }
 
-#root { min-height: 100vh; }
+/* iOS standalone PWA mode (apple-mobile-web-app-status-bar-style: black-
+   translucent, in index.html) draws the web content full-bleed under the
+   system status bar instead of starting below it like a normal Safari tab.
+   Without this, every screen's top row (back/forward chevrons, role badge,
+   greeting header, ...) renders underneath the time/battery/signal icons.
+   env() is 0 in a regular browser tab and on non-notched devices, so this
+   only adds space where the status bar actually overlaps content. */
+#root { min-height: 100vh; padding-top: env(safe-area-inset-top); }
 
 h1, h2, h3, .font-display { font-family: 'Outfit', system-ui, sans-serif; }
 
