@@ -696,26 +696,20 @@ I saw 21,000." Two separate bugs, both fixed:
   hides itself if the customer has no completed booking yet, same pattern as the active-booking
   card above it.
 
-## 15. Session 5 (2026-12-16 to 12-18) — map/UI polish, review submission, live-polling gaps closed
+## 15. Session 5 (2026-12-17 to 12-18) — map/UI polish, live-polling gaps closed
 
-- **3D map fixes**: MapLibre's background worker (where tile parsing happens) was never actually
-  bundled by Vite — nothing statically imported it, so the request 404'd and Vercel's SPA
-  catch-all served `index.html` instead, which the browser rejected for the wrong MIME type. Map
-  initialized (controls/attribution showed) but no tile ever rendered. Fixed by importing the
-  real worker via Vite's `?url` suffix. Also fixed: street labels rendering squashed/slanted under
-  pitch (forced `text-pitch-alignment`/`text-rotation-alignment: 'viewport'`), the helper map
-  zooming out to the whole globe once a live GPS fix arrived (dropped reliance on `fitBounds`
-  entirely for the two-pin camera — centers on the pins' real midpoint and picks a zoom from
-  their straight-line distance instead), zoom/compass controls overlapping the screen's own back
-  button (moved to bottom-right) and looking visually broken apart (Tailwind preflight strips the
-  button styling MapLibre's CSS relies on — restored it, scoped to MapLibre's own classes).
-- **"Book again" fixed for real**: was 100% hardcoded mock data (fake helper name/photo, fake
-  date) and never set the booking category before navigating — rebooking always showed whatever
-  category was last left in context. Now driven by the customer's real last completed booking.
-- **Chat photo fallback**: `ConversationThread.tsx` had no `onError` handling, so the backend's
-  known intermittent `/storage` 404s showed a broken-image icon instead of recovering (same bug
-  class as the earlier avatar fix). Also live-verified the whole chat feature end-to-end — it was
-  already fully built, nothing new to add.
+(Picks up right after section 14 — the 2026-12-16 worker-bundling and "Book again" fixes
+documented there, plus the 2026-12-15 chat-photo-fallback fix in section 12, are not repeated
+here.)
+
+- **More map fixes, on top of section 13's worker-bundling fix**: street labels rendering
+  squashed/slanted under pitch (forced `text-pitch-alignment`/`text-rotation-alignment:
+  'viewport'`), the helper map zooming out to the whole globe once a live GPS fix arrived (dropped
+  reliance on `fitBounds` entirely for the two-pin camera — centers on the pins' real midpoint and
+  picks a zoom from their straight-line distance instead), zoom/compass controls overlapping the
+  screen's own back button (moved to bottom-right) and looking visually broken apart (Tailwind
+  preflight strips the button styling MapLibre's CSS relies on — restored it, scoped to MapLibre's
+  own classes).
 - **`RequireAuth` added** — every screen except signup/login/splash was reachable directly by
   URL, browser back/forward, or a PWA relaunch with no account at all (`Home.tsx`'s data-fetch
   effect just silently no-op'd instead of redirecting). Now a pathless layout route wraps every
@@ -926,7 +920,7 @@ This was the single largest session of the engagement; the highlights:
   finishing signup. Added to `ChooseRole.tsx`, the first screen a fresh visitor actually lingers on
   (`Splash.tsx` auto-redirects in 1.8s, too fast to matter).
 - **Note on "auto PWA update on every feature," since it came up again**: this was already solved
-  2026-12-14 (section 7/9 above) — `src/main.tsx` forces a reload the moment a new service worker
+  2026-12-14 (section 7 above) — `src/main.tsx` forces a reload the moment a new service worker
   takes control, plus polls for an update every 60s while the tab is visible, and it's still in
   place and unchanged. Nothing new was needed here.
 - Also this session: removed `getRoute()` (dead since `BookingMap.tsx` was deleted in session 8),
